@@ -117,10 +117,16 @@ jobs:
           $unpacked = Join-Path $env:RUNNER_TEMP "dwndo-portable"
           Remove-Item $unpacked -Recurse -Force -ErrorAction SilentlyContinue
           Expand-Archive -Path $portable -DestinationPath $unpacked
+          # The ZIP wraps everything in one DWNDO-<version>-portable folder.
+          $folders = @(Get-ChildItem $unpacked -Directory)
+          if ($folders.Count -ne 1 -or (Get-ChildItem $unpacked -File)) {
+            throw "portable ZIP does not have exactly one top-level folder"
+          }
+          $portableRoot = $folders[0].FullName
           foreach ($part in "dwndo.exe", "dwndo-cli.exe", "dwndo-nmhost.exe", "dwndo-mcp.exe",
                            "data", "extension\chromium\manifest.json", "extension\dwndo-firefox.xpi",
                            "LICENSE.txt", "ATTRIBUTION.txt") {
-            if (-not (Test-Path (Join-Path $unpacked $part))) { throw "portable ZIP has no $part" }
+            if (-not (Test-Path (Join-Path $portableRoot $part))) { throw "portable ZIP has no $part" }
           }
           Remove-Item $unpacked -Recurse -Force
 
