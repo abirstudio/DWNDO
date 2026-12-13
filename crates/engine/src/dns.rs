@@ -86,11 +86,11 @@ impl RuntimeProvider for Through {
     ) -> Pin<Box<dyn Send + Future<Output = Result<Self::Udp, io::Error>>>> {
         // Never asked for: every server is configured for TCP, TLS or HTTPS. Refused all the same:
         // a UDP socket would be a listening socket to Windows' firewall.
-        Box::pin(async { Err(io::Error::other("MDM asks DNS over TCP only")) })
+        Box::pin(async { Err(io::Error::other("DWNDO asks DNS over TCP only")) })
     }
 }
 
-/// Which DNS answers MDM's own lookups (Options → Connection → DNS).
+/// Which DNS answers DWNDO's own lookups (Options → Connection → DNS).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Dns {
     /// The system's resolver (getaddrinfo: its cache, the hosts file, Windows' own encrypted DNS
@@ -334,7 +334,7 @@ async fn build(
     let servers: Vec<NameServerConfig> = match &choice.dns {
         Dns::System => return Err(setup("the system's DNS isn't asked through hickory".into())),
         // Over TCP only: a UDP socket waiting for answers counts as listening to Windows'
-        // firewall, which would ask the user to allow MDM. An outgoing TCP connection never
+        // firewall, which would ask the user to allow DWNDO. An outgoing TCP connection never
         // does, and every public resolver answers on TCP port 53 (RFC 7766).
         Dns::Plain(servers) => keep(servers)
             .iter()
@@ -824,9 +824,12 @@ mod tests {
 
     #[tokio::test]
     async fn an_unreachable_dns_fails_without_asking_the_system() {
-        // TEST-NET-1: never answers. Strict: the error names the DNS, no system answer.
+        // A local socket that never answers: strictly dead, even on networks that intercept
+        // queries to public test addresses such as TEST-NET-1. Strict: the error names the DNS,
+        // no system answer.
+        let dead = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
         let choice = DnsChoice {
-            dns: Dns::Plain(vec!["192.0.2.1:53".parse().unwrap()]),
+            dns: Dns::Plain(vec![dead.local_addr().unwrap()]),
             fallback: false,
             label: "Dead DNS".into(),
         };

@@ -1,11 +1,11 @@
-//! Real gallery-dl releases against the lab server, as MDM starts them (#236: a distribution's
-//! gallery-dl may be older than MDM's own copy). Each release MDM can drive is chosen, reads an
-//! address (and says when it can't), and saves a picture with MDM's User-Agent; one older than
+//! Real gallery-dl releases against the lab server, as DWNDO starts them (#236: a distribution's
+//! gallery-dl may be older than DWNDO's own copy). Each release DWNDO can drive is chosen, reads an
+//! address (and says when it can't), and saves a picture with DWNDO's User-Agent; one older than
 //! `gallery::OLDEST` is refused when chosen.
 //!
-//! Ignored: it needs `MDM_TEST_GALLERYDLS`, the programs separated as in PATH (`:` or `;`):
+//! Ignored: it needs `DWNDO_TEST_GALLERYDLS`, the programs separated as in PATH (`:` or `;`):
 //!
-//!   MDM_TEST_GALLERYDLS=$HOME/gdl/1.20.0/bin/gallery-dl:/usr/bin/gallery-dl \
+//!   DWNDO_TEST_GALLERYDLS=$HOME/gdl/1.20.0/bin/gallery-dl:/usr/bin/gallery-dl \
 //!     cargo test -p mdm-tools --test gallery_dl -- --ignored --nocapture
 
 use std::time::{Duration, Instant};
@@ -18,7 +18,7 @@ use mdm_tools::video::State;
 #[test]
 #[ignore]
 fn every_release_mdm_can_drive_saves_a_gallery() {
-    let list = std::env::var_os("MDM_TEST_GALLERYDLS").expect("set MDM_TEST_GALLERYDLS");
+    let list = std::env::var_os("DWNDO_TEST_GALLERYDLS").expect("set DWNDO_TEST_GALLERYDLS");
     let rt = tokio::runtime::Runtime::new().unwrap();
     let lab = rt.block_on(LabServer::start(Config::default())).unwrap();
     let mut rows = Vec::new();
@@ -90,7 +90,7 @@ fn every_release_mdm_can_drive_saves_a_gallery() {
             .unwrap_or_else(|| panic!("{v}: no request"));
         assert_eq!(get.user_agent.as_deref(), Some(USER_AGENT), "{v}");
         rows.push(format!(
-            "{v}: chosen, reads and refuses addresses, saved {} with MDM's User-Agent",
+            "{v}: chosen, reads and refuses addresses, saved {} with DWNDO's User-Agent",
             saved[0].file_name().to_string_lossy()
         ));
     }

@@ -8,7 +8,7 @@
 //!   sizes, row heights). Where a window puts its controls stays the window's layout.
 //! - [`IconStyle`]: how the toolbar's and Options' outline icons are inked.
 //!
-//! [`CLASSIC`] is MDM's own look (IDM's classic layout, Windows 11 controls, accent #0078D4),
+//! [`CLASSIC`] is DWNDO's own look (IDM's classic layout, Windows 11 controls, accent #0078D4),
 //! written out with the exact values the painters had before themes: the default, unchanged.
 
 use std::borrow::Cow;
@@ -300,7 +300,7 @@ palette! {
     piece_partial: "pieces.partial", "A square standing for pieces partly here" = rgb(0x3a, 0x6e, 0x4b), rgb(0x9c, 0xd2, 0xae);
     piece_missing: "pieces.missing", "A piece not here yet" = grey(0x45), grey(0xd6);
     // ---- title bars we draw ----
-    caption: "caption", "A title bar MDM draws itself" = grey(0x20), grey(0xff);
+    caption: "caption", "A title bar DWNDO draws itself" = grey(0x20), grey(0xff);
     caption_text: "caption.text", "Its title and glyphs" = grey(0xff), grey(0x00);
     caption_text_inactive: "caption.text.inactive", "Its title and glyphs while the window isn't the active one, and a greyed button's" = grey(0x8a), grey(0x8a);
     caption_hot: "caption.hot", "A caption button under the pointer (a tint over the bar)" = rgba(0xff, 0xff, 0xff, 0x0f), rgba(0x00, 0x00, 0x00, 0x09);
@@ -308,7 +308,7 @@ palette! {
     caption_button: "caption.button", "A caption button at rest, where the style shows one (a tint over the bar; transparent: none)" = Color32::TRANSPARENT, Color32::TRANSPARENT;
     caption_close: "caption.close", "Close under the pointer" = rgb(0xc4, 0x2b, 0x1c), rgb(0xc4, 0x2b, 0x1c);
     caption_close_text: "caption.close.text", "Close's glyph under the pointer" = grey(0xff), grey(0xff);
-    caption_inactive: "caption.inactive", "A title bar MDM draws, while its window isn't the active one (transparent: as when active)" = Color32::TRANSPARENT, Color32::TRANSPARENT;
+    caption_inactive: "caption.inactive", "A title bar DWNDO draws, while its window isn't the active one (transparent: as when active)" = Color32::TRANSPARENT, Color32::TRANSPARENT;
     // ---- other ----
     drop_edge: "drop-target.edge", "The drop target's edge at rest" = grey(0x8d), grey(0x8d);
     // ---- egui's own widgets (tooltips, multi-line boxes' scroll bars) ----
@@ -427,7 +427,7 @@ pub struct Controls {
     /// A scroll bar: Windows 11's (thin until hovered, arrows then), or arrows always shown and a
     /// square thumb the bar's width (Windows 8, the classic bars).
     pub scroll: ScrollLook,
-    /// The title bar: the system's, or drawn by MDM in the theme's style (Windows only).
+    /// The title bar: the system's, or drawn by DWNDO in the theme's style (Windows only).
     pub caption: CaptionLook,
     /// The keyboard focus around a control: Windows' dotted rectangle, GNOME's rounded ring or
     /// KDE's frame.
@@ -606,7 +606,7 @@ impl Theme {
     }
 }
 
-/// The classic look, MDM's default.
+/// The classic look, DWNDO's default.
 pub static CLASSIC: Theme = Theme {
     id: Cow::Borrowed("classic"),
     name: Cow::Borrowed("Classic"),
@@ -618,11 +618,14 @@ pub static CLASSIC: Theme = Theme {
     controls: Controls::CLASSIC,
 };
 
-/// The built-in themes that don't change by themselves, the default first: the classic look
-/// (written out above), then the ones shipped as theme files (`assets/themes/`, in the format
-/// users write, so they double as examples). Native follows the system and is made when chosen
-/// (`crate::native`).
-pub fn builtins() -> [&'static Theme; 8] {
+/// The built-in themes that don't change by themselves, the default first: DWNDO's own look,
+/// then the classic one (written out above), then the ones shipped as theme files
+/// (`assets/themes/`, in the format users write, so they double as examples). Native follows
+/// the system and is made when chosen (`crate::native`).
+pub fn builtins() -> [&'static Theme; 9] {
+    static DWNDO: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(|| {
+        crate::themefile::builtin("dwndo", include_str!("../assets/themes/dwndo.toml"))
+    });
     static HIGH_CONTRAST: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(|| {
         crate::themefile::builtin(
             "high-contrast",
@@ -649,6 +652,7 @@ pub fn builtins() -> [&'static Theme; 8] {
         crate::themefile::builtin("aqua", include_str!("../assets/themes/aqua.toml"))
     });
     [
+        &DWNDO,
         &CLASSIC,
         &HIGH_CONTRAST,
         &METRO,
@@ -872,17 +876,23 @@ mod tests {
             assert_eq!(l.theme.name, name);
             assert!(l.theme.dark.dark && !l.theme.light.dark);
         }
-        let metro = builtins()[2];
+        let find = |id: &str| {
+            *builtins()
+                .iter()
+                .find(|t| t.id == id)
+                .unwrap_or_else(|| panic!("{id}"))
+        };
+        let metro = find("metro");
         assert_eq!(metro.icon_set.as_deref(), Some("metro"));
         assert_eq!(metro.controls.caption, CaptionLook::Metro);
         assert_eq!(metro.metrics.control_radius, 0.0);
-        let adwaita = builtins()[3];
+        let adwaita = find("adwaita");
         assert_eq!(adwaita.icon_set.as_deref(), Some("adwaita"));
         assert_eq!(adwaita.controls.caption, CaptionLook::Adwaita);
         assert_eq!(adwaita.controls.focus, FocusLook::Ring);
         assert_eq!(adwaita.controls.check, CheckLook::Adwaita);
         assert_eq!(adwaita.controls.field_focus, FieldFocus::Ring);
-        let breeze = builtins()[4];
+        let breeze = find("breeze");
         assert_eq!(breeze.icon_set.as_deref(), Some("breeze"));
         assert_eq!(breeze.controls.caption, CaptionLook::Breeze);
         assert_eq!(breeze.controls.focus, FocusLook::Frame);
@@ -890,9 +900,8 @@ mod tests {
         assert_eq!(breeze.controls.button, ButtonLook::Breeze);
         assert_eq!(breeze.controls.field_focus, FieldFocus::Border);
         // The era themes: their own buttons, boxes, bars and title bars, and icon sets.
-        for (i, id, button, check, progress, caption) in [
+        for (id, button, check, progress, caption) in [
             (
-                5,
                 "luna",
                 ButtonLook::Luna,
                 CheckLook::Luna,
@@ -900,7 +909,6 @@ mod tests {
                 CaptionLook::Luna,
             ),
             (
-                6,
                 "aero",
                 ButtonLook::Aero,
                 CheckLook::Aero,
@@ -908,7 +916,6 @@ mod tests {
                 CaptionLook::Aero,
             ),
             (
-                7,
                 "aqua",
                 ButtonLook::Aqua,
                 CheckLook::Aqua,
@@ -916,8 +923,7 @@ mod tests {
                 CaptionLook::Aqua,
             ),
         ] {
-            let t = builtins()[i];
-            assert_eq!(t.id, id);
+            let t = find(id);
             assert_eq!(t.icon_set.as_deref(), Some(id));
             assert_eq!(t.controls.button, button, "{id}");
             assert_eq!(t.controls.check, check, "{id}");
@@ -930,9 +936,9 @@ mod tests {
         }
         // Aqua's keyboard focus is a ring, as Mac OS X draws it; Luna's and Aero's Windows'
         // dotted rectangle.
-        assert_eq!(builtins()[7].controls.focus, FocusLook::Ring);
-        assert_eq!(builtins()[5].controls.focus, FocusLook::Dotted);
-        assert_eq!(builtins()[6].controls.focus, FocusLook::Dotted);
+        assert_eq!(find("aqua").controls.focus, FocusLook::Ring);
+        assert_eq!(find("luna").controls.focus, FocusLook::Dotted);
+        assert_eq!(find("aero").controls.focus, FocusLook::Dotted);
     }
 
     /// The classic look's dark secondary and error texts read on every dark surface they sit on

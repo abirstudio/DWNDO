@@ -1,4 +1,4 @@
-﻿; Mister Download Manager's installer in Belarusian: tools/installer/languages.py
+﻿; DWNDO's installer in Belarusian: tools/installer/languages.py
 ; (machine-translated; a native speaker may correct any line).
 
 [LangOptions]
@@ -291,8 +291,8 @@ ShutdownBlockReasonUninstallingApp=Выдаленне %1.
 
 [CustomMessages]
 TaskBrowser=Наладзіць інтэграцыю з &браўзерам (Chrome, Edge, Brave, Firefox)
-TaskTorrents=Адкрываць файлы .&torrent і магнітныя спасылкі з дапамогай Mister Download Manager
-TaskStartup=Запускаць Mister Download Manager пры запуску &Windows
+TaskTorrents=Адкрываць файлы .&torrent і магнітныя спасылкі з дапамогай DWNDO
+TaskStartup=Запускаць DWNDO пры запуску &Windows
 TaskGroupOther=Іншае:
-Launch=Запусціць Mister Download Manager
+Launch=Запусціць DWNDO
 KeepData=Выдаліць таксама спіс загрузак і налады?%n%nВашы загружаныя файлы не будуць закрануты ў любым выпадку.

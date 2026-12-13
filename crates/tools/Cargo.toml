@@ -1,6 +1,6 @@
 [package]
 name = "mdm-tools"
-description = "Verified, pinned installs of helper tools (yt-dlp) for Mister Download Manager"
+description = "Verified, pinned installs of helper tools (yt-dlp) for DWNDO"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -31,8 +31,8 @@ tempfile.workspace = true
 
 [features]
 # Update now's end-to-end tests only, never in a release (tools/installer and release.yml don't
-# turn it on): MDM_TEST_UPDATE_KEY names a test key a fake release's checksum list may be signed
-# with instead of MDM's release key.
+# turn it on): DWNDO_TEST_UPDATE_KEY names a test key a fake release's checksum list may be signed
+# with instead of DWNDO's release key.
 test-update = []
 
 # A fake yt-dlp and the checks against it in one program (#68; see the file).

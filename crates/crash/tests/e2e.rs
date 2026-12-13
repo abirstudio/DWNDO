@@ -7,16 +7,26 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 fn crashy() -> PathBuf {
-    // target/<profile>/deps/e2e-… → target/<profile>/examples/crashy
-    let mut p = std::env::current_exe().unwrap();
-    p.pop();
-    p.pop();
-    p.push("examples");
-    p.push(if cfg!(windows) {
+    // target/<profile>/examples/crashy, wherever Cargo put this test binary (newer Cargo
+    // versions run integration tests from target/<profile>/build/<package>/<hash>/out).
+    let name = if cfg!(windows) {
         "crashy.exe"
     } else {
         "crashy"
-    });
+    };
+    let exe = std::env::current_exe().unwrap();
+    for dir in exe.ancestors().skip(1) {
+        let candidate = dir.join("examples").join(name);
+        if candidate.is_file() {
+            return candidate;
+        }
+    }
+    // Not built: name the usual place for the error message.
+    let mut p = exe;
+    p.pop();
+    p.pop();
+    p.push("examples");
+    p.push(name);
     p
 }
 
@@ -83,7 +93,7 @@ fn a_panic_reports_its_message_and_function() {
 #[test]
 fn a_native_crash_reports_where_it_crashed() {
     let r = report("crash");
-    assert!(r.contains("Description: MDM crashed"), "{r}");
+    assert!(r.contains("Description: DWNDO crashed"), "{r}");
     assert!(
         r.contains("Signature: crash in crashy::crashy_crashes_here"),
         "{r}"

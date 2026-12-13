@@ -100,7 +100,7 @@ static PAGE: &str = include_str!("../web/index.html");
 static SCRIPT: &str = include_str!("../web/app.js");
 static STYLE: &str = include_str!("../web/app.css");
 /// The app's icon (art/), for the page's tab and a phone's home screen.
-static ICON: &[u8] = include_bytes!("../../app/assets/icons/app/mdm-256.png");
+static ICON: &[u8] = include_bytes!("../../app/assets/icons/app/dwndo-256.png");
 static MANIFEST: &str = include_str!("../web/manifest.webmanifest");
 
 fn asset(kind: &'static str, body: &'static str) -> Response {
@@ -176,7 +176,7 @@ fn same_origin(headers: &HeaderMap, host: &str) -> bool {
         .and_then(|v| v.to_str().ok())
         .is_some_and(|v| v.eq_ignore_ascii_case("cross-site"));
     let origin = headers.get(header::ORIGIN).and_then(|o| o.to_str().ok());
-    // MDM's browser extension (#157): its requests carry its own origin, which no web page can
+    // DWNDO's browser extension (#157): its requests carry its own origin, which no web page can
     // send, and a token like any other.
     if origin.is_some_and(|o| {
         [

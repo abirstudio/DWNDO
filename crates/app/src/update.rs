@@ -1,7 +1,7 @@
 //! Updating in place (Help → Check for updates → Update now): this copy's release file, fetched
 //! and checked in the background (`mdm_tools::update`: the release's signed checksum list), then
 //! put where this copy is, on a thread of its own too (unpacking, `tar`, `hdiutil`, `ditto`: the
-//! window's thread waits for none of them, #222). MDM closes for it; the new copy starts with
+//! window's thread waits for none of them, #222). DWNDO closes for it; the new copy starts with
 //! `/updated`, waits for the old one to be gone, and removes what the update set aside.
 
 use std::path::{Path, PathBuf};
@@ -18,11 +18,11 @@ pub const UPDATED: &str = "/updated";
 /// What follows once the file is in place.
 #[derive(Debug)]
 pub enum Next {
-    /// MDM closes once this has started: the new copy (or the installer, which starts it).
+    /// DWNDO closes once this has started: the new copy (or the installer, which starts it).
     /// Started by the window when it takes the result, so an update cancelled meanwhile starts
     /// nothing.
-    Restart(Command),
-    /// Handed to the system's package installer (a .deb or .rpm): MDM stays open.
+    Restart(Box<Command>),
+    /// Handed to the system's package installer (a .deb or .rpm): DWNDO stays open.
     Opened,
 }
 
@@ -123,7 +123,7 @@ impl Job {
 fn apply(install: Install, file: &Path) -> Result<Next, String> {
     // Tests only (feature `test-update`): "Installing the update..." held this many seconds.
     #[cfg(feature = "test-update")]
-    if let Some(secs) = std::env::var("MDM_TEST_UPDATE_HOLD")
+    if let Some(secs) = std::env::var("DWNDO_TEST_UPDATE_HOLD")
         .ok()
         .and_then(|s| s.parse::<u64>().ok())
     {
@@ -140,10 +140,10 @@ fn apply(install: Install, file: &Path) -> Result<Next, String> {
     let restart = |program: &Path| -> Result<Next, String> {
         let mut cmd = Command::new(program);
         cmd.arg(UPDATED);
-        Ok(Next::Restart(cmd))
+        Ok(Next::Restart(Box::new(cmd)))
     };
     match install {
-        // The installer closes MDM itself (/exit), installs where it was (the same install
+        // The installer closes DWNDO itself (/exit), installs where it was (the same install
         // mode), and starts it again (/relaunch, tools/installer/mdm.iss).
         Install::Installer => {
             let mut cmd = Command::new(file);
@@ -153,7 +153,7 @@ fn apply(install: Install, file: &Path) -> Result<Next, String> {
                 "/NORESTART",
                 "/relaunch=1",
             ]);
-            Ok(Next::Restart(cmd))
+            Ok(Next::Restart(Box::new(cmd)))
         }
         Install::PortableZip | Install::PlainZip => {
             let out = unpack_dir()?;
@@ -222,7 +222,7 @@ fn apply(install: Install, file: &Path) -> Result<Next, String> {
             std::fs::rename(&staged, &bundle).map_err(|e| e.to_string())?;
             let mut cmd = Command::new("open");
             cmd.arg("-n").arg(&bundle).args(["--args", UPDATED]);
-            Ok(Next::Restart(cmd))
+            Ok(Next::Restart(Box::new(cmd)))
         }
         // Installing a package needs the administrator: the system's installer asks.
         Install::Deb | Install::Rpm => {
@@ -281,16 +281,16 @@ mod tests {
                 .collect()
         };
         let full = a(&[
-            "MisterDownloadManager-0.2.2-setup.exe",
+            "DWNDO-0.2.2-setup.exe",
             "SHA256SUMS.txt",
             "SHA256SUMS.txt.sig",
         ]);
         assert_eq!(
             asset_for(Install::Installer, "0.2.2", &full).as_deref(),
-            Some("MisterDownloadManager-0.2.2-setup.exe")
+            Some("DWNDO-0.2.2-setup.exe")
         );
         // An unsigned release, another kind's file, a build from source: no.
-        let unsigned = a(&["MisterDownloadManager-0.2.2-setup.exe", "SHA256SUMS.txt"]);
+        let unsigned = a(&["DWNDO-0.2.2-setup.exe", "SHA256SUMS.txt"]);
         assert_eq!(asset_for(Install::Installer, "0.2.2", &unsigned), None);
         assert_eq!(asset_for(Install::PortableZip, "0.2.2", &full), None);
         assert_eq!(asset_for(Install::Source, "0.2.2", &full), None);
@@ -307,9 +307,9 @@ mod tests {
                 .map(|n| (n.to_string(), format!("https://x/{n}")))
                 .collect()
         };
-        let old = "MisterDownloadManager-0.3.0-linux-x86_64-experimental.AppImage";
-        let new = "MisterDownloadManager-0.3.0-linux-x86_64.AppImage";
-        let deb = "MisterDownloadManager-0.3.0-linux-x86_64.deb";
+        let old = "DWNDO-0.3.0-linux-x86_64-experimental.AppImage";
+        let new = "DWNDO-0.3.0-linux-x86_64.AppImage";
+        let deb = "DWNDO-0.3.0-linux-x86_64.deb";
         for (assets, want) in [
             (release(&[old]), Some(old)),
             (release(&[new, deb]), Some(new)),

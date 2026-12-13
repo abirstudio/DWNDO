@@ -95,9 +95,7 @@ impl Picker {
                     &p,
                     o.x + 12.0,
                     o.y + 20.0,
-                    crate::i18n::t(
-                        "Choose the language Mister Download Manager shows its windows in:",
-                    ),
+                    crate::i18n::t("Choose the language DWNDO shows its windows in:"),
                     ink,
                     o.x + W - 12.0,
                     13.0,

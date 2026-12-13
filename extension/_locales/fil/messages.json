@@ -1,12 +1,12 @@
 {
   "name": {
-    "message": "Mister Download Manager"
+    "message": "DWNDO"
   },
   "description": {
-    "message": "Ibinibigay ang mga download mula sa browser sa Mister Download Manager."
+    "message": "Ibinibigay ang mga download mula sa browser sa DWNDO."
   },
   "menu": {
-    "message": "I-download gamit ang Mister Download Manager"
+    "message": "I-download gamit ang DWNDO"
   },
   "video_download": {
     "message": "I-download ang video"
@@ -30,25 +30,25 @@
     "message": "Mga setting ng button..."
   },
   "video_sent": {
-    "message": "Ipinadala sa Mister Download Manager"
+    "message": "Ipinadala sa DWNDO"
   },
   "video_failed": {
-    "message": "Hindi naka-install ang Mister Download Manager o hindi nagsimula"
+    "message": "Hindi naka-install ang DWNDO o hindi nagsimula"
   },
   "video_drag": {
     "message": "I-drag para ilipat ito sa gilid ng video"
   },
   "menu_selected": {
-    "message": "I-download ang mga napiling link gamit ang Mister Download Manager"
+    "message": "I-download ang mga napiling link gamit ang DWNDO"
   },
   "menu_all": {
-    "message": "I-download ang lahat ng link gamit ang Mister Download Manager"
+    "message": "I-download ang lahat ng link gamit ang DWNDO"
   },
   "status_connected": {
-    "message": "Nakakonekta sa Mister Download Manager"
+    "message": "Nakakonekta sa DWNDO"
   },
   "status_connected_version": {
-    "message": "Nakakonekta sa Mister Download Manager $version$",
+    "message": "Nakakonekta sa DWNDO $version$",
     "placeholders": {
       "version": {
         "content": "$1",
@@ -60,22 +60,22 @@
     "message": "Naka-pause: mananatili ang mga download sa browser"
   },
   "status_not_installed": {
-    "message": "Hindi naka-install ang Mister Download Manager, o hindi naka-set up ang integrasyon nito sa browser"
+    "message": "Hindi naka-install ang DWNDO, o hindi naka-set up ang integrasyon nito sa browser"
   },
   "status_forbidden": {
-    "message": "Hindi tinatanggap ng Mister Download Manager ang kopyang ito ng extension"
+    "message": "Hindi tinatanggap ng DWNDO ang kopyang ito ng extension"
   },
   "status_not_running": {
-    "message": "Hindi nagsimula sa oras ang Mister Download Manager"
+    "message": "Hindi nagsimula sa oras ang DWNDO"
   },
   "status_host_failed": {
-    "message": "Nabigo ang koneksyon sa Mister Download Manager"
+    "message": "Nabigo ang koneksyon sa DWNDO"
   },
   "status_too_large": {
     "message": "Masyadong malaki ang mga detalye ng download na ito para maibigay"
   },
   "status_update_app": {
-    "message": "I-update ang Mister Download Manager para magamit ang lahat ng iniaalok ng extension na ito"
+    "message": "I-update ang DWNDO para magamit ang lahat ng iniaalok ng extension na ito"
   },
   "popup_take": {
     "message": "Kumuha ng mga download mula sa browser na ito"
@@ -84,10 +84,10 @@
     "message": "Ipadala ang mga download sa pamamagitan ng proxy o VPN extension ng browser na ito"
   },
   "popup_proxy_title": {
-    "message": "Pagkatapos ay magda-download ang Mister Download Manager sa pamamagitan ng parehong proxy gaya ng browser na ito. Isang beses kang tatanungin ng browser na payagan ito; ang pag-off nito ay babawiin iyon."
+    "message": "Pagkatapos ay magda-download ang DWNDO sa pamamagitan ng parehong proxy gaya ng browser na ito. Isang beses kang tatanungin ng browser na payagan ito; ang pag-off nito ay babawiin iyon."
   },
   "popup_proxy_title_chromium": {
-    "message": "Pagkatapos ay magda-download ang Mister Download Manager sa pamamagitan ng parehong proxy gaya ng browser na ito. Habang naka-off ito, hindi binabasa ng extension ang proxy ng browser."
+    "message": "Pagkatapos ay magda-download ang DWNDO sa pamamagitan ng parehong proxy gaya ng browser na ito. Habang naka-off ito, hindi binabasa ng extension ang proxy ng browser."
   },
   "popup_exclude_site": {
     "message": "Huwag kailanman kumuha ng mga download mula sa $site$",
@@ -108,7 +108,7 @@
     }
   },
   "popup_open": {
-    "message": "Buksan ang Mister Download Manager"
+    "message": "Buksan ang DWNDO"
   },
   "popup_options": {
     "message": "Mga Opsyon..."
@@ -117,7 +117,7 @@
     "message": "Tulong"
   },
   "popup_support": {
-    "message": "Suportahan ang MDM"
+    "message": "Suportahan ang DWNDO"
   },
   "popup_fix": {
     "message": "Paano ito ayusin"
@@ -195,7 +195,7 @@
     "message": "Ang computer na ito"
   },
   "popup_send_remote": {
-    "message": "Isa pang Mister Download Manager (isang server)"
+    "message": "Isa pang DWNDO (isang server)"
   },
   "popup_remote_code": {
     "message": "Code ng pagpapares"
@@ -207,7 +207,7 @@
     "message": "Ipares"
   },
   "popup_remote_help": {
-    "message": "Buksan ang address nito nang isang beses at tanggapin ang certificate nito, pagkatapos ay maglagay ng code mula sa Options, Remote, Ipares ang device nito (o misterdownloadmanager-cli pair)."
+    "message": "Buksan ang address nito nang isang beses at tanggapin ang certificate nito, pagkatapos ay maglagay ng code mula sa Options, Remote, Ipares ang device nito (o dwndo-cli pair)."
   },
   "status_remote": {
     "message": "Napupunta ang mga download sa $address$",

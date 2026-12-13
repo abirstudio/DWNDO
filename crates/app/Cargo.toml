@@ -1,6 +1,6 @@
 [package]
 name = "mdm-app"
-description = "Mister Download Manager, desktop app (egui)"
+description = "DWNDO, desktop app (egui)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,13 +9,13 @@ authors.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "misterdownloadmanager"
+name = "dwndo"
 path = "src/main.rs"
 
 [features]
 # Update now's end-to-end tests only, never in a release (see mdm-tools): a test key for a fake
-# release (MDM_TEST_UPDATE_KEY), `/show update-now` (Update now in the window `/show updates`
-# opens), and MDM_TEST_UPDATE_HOLD (seconds the update waits before it's put in place, to see and
+# release (DWNDO_TEST_UPDATE_KEY), `/show update-now` (Update now in the window `/show updates`
+# opens), and DWNDO_TEST_UPDATE_HOLD (seconds the update waits before it's put in place, to see and
 # close the window meanwhile). tools/lab/update runs them.
 test-update = ["mdm-tools/test-update"]
 
@@ -30,7 +30,7 @@ egui.workspace = true
 egui_extras.workspace = true
 image.workspace = true
 craft-i18n.workspace = true
-# misterdownloadmanager-cli's commands: its launcher runs this program for them (main.rs).
+# dwndo-cli's commands: its launcher runs this program for them (main.rs).
 mdm-cli.workspace = true
 mdm-engine.workspace = true
 mdm-extract.workspace = true

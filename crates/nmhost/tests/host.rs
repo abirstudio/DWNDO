@@ -1,7 +1,8 @@
 //! The native host as the browser runs it: the real program, its standard streams framed as
-//! native messages, its own data folder (MDM_DATA_DIR) with a fake Mister Download Manager
+//! native messages, its own data folder (DWNDO_DATA_DIR) with a fake DWNDO
 //! listening where `ipc.json` says, answering as the test wants.
 
+use mdm_ipc::extension::UNPACKED_ID;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
@@ -9,9 +10,13 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
-const HOST: &str = env!("CARGO_BIN_EXE_misterdownloadmanager-nmhost");
-const CALLER: &str = "chrome-extension://oogbclbbninliongijffeeggalppliok/";
+const HOST: &str = env!("CARGO_BIN_EXE_dwndo-nmhost");
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/141.0.0.0 Safari/537.36";
+
+/// The caller the browser passes: the app folder's extension.
+fn caller() -> String {
+    format!("chrome-extension://{UNPACKED_ID}/")
+}
 
 /// A data folder of its own, with the app's Options as `settings` (downloads.json).
 fn data_dir(name: &str, settings: serde_json::Value) -> PathBuf {
@@ -54,7 +59,7 @@ fn run(
 ) -> (Vec<serde_json::Value>, bool) {
     let mut child = Command::new(HOST)
         .arg(caller)
-        .env("MDM_DATA_DIR", dir)
+        .env("DWNDO_DATA_DIR", dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -99,7 +104,7 @@ fn the_default_list_takes_a_model_and_leaves_a_picture() {
     };
     let (replies, ok) = run(
         &dir,
-        CALLER,
+        &caller(),
         &[offer("model.Q4_K_M.gguf"), offer("photo.jpg")],
     );
     assert!(ok);
@@ -121,7 +126,7 @@ fn rules_hand_off_and_the_status_per_browser() {
     let app = fake_app(&dir, "ok");
     let (replies, ok) = run(
         &dir,
-        CALLER,
+        &caller(),
         &[
             serde_json::json!({ "rules": true, "userAgent": UA, "brands": ["Brave"], "v": "0.2.5" }),
             serde_json::json!({
@@ -163,7 +168,7 @@ fn options_and_a_refusing_app_start_nothing() {
     let started = std::time::Instant::now();
     let (replies, _) = run(
         &dir,
-        CALLER,
+        &caller(),
         &[
             serde_json::json!({ "url": "https://x.test/a.zip", "filename": "a.zip", "userAgent": UA }),
             // Left to the browser by Options: an excluded site, a file under the minimum.
@@ -186,7 +191,7 @@ fn options_and_a_refusing_app_start_nothing() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// #208: every download left to the browser is in MDM's log with why, whether the host refused
+/// #208: every download left to the browser is in DWNDO's log with why, whether the host refused
 /// it or the extension left it alone by the same rules (and only told the host); none reaches
 /// the app. A private window's is logged without its site or name.
 #[test]
@@ -197,7 +202,7 @@ fn what_is_left_to_the_browser_is_logged() {
     std::fs::write(dir.join("logs").join("mdm.log"), "an earlier line\n").unwrap();
     let (replies, ok) = run(
         &dir,
-        CALLER,
+        &caller(),
         &[
             serde_json::json!({ "url": "https://x.test/p.png", "filename": "p.png", "userAgent": UA }),
             serde_json::json!({ "url": "https://dl.update.microsoft.com/kb.zip", "filename": "kb.zip", "userAgent": UA }),
@@ -291,29 +296,24 @@ fn zen_and_helium_alone_are_registered() {
             .arg(arg)
             .env("HOME", &home)
             .env_remove("XDG_CONFIG_HOME")
-            .env("MDM_DATA_DIR", &home)
+            .env("DWNDO_DATA_DIR", &home)
             .output()
             .unwrap();
         assert!(out.status.success(), "{arg}: {out:?}");
     };
     host("--register");
     let manifest = |dir: &std::path::Path| -> serde_json::Value {
-        let file = dir.join("com.misterdownloadmanager.host.json");
+        let file = dir.join("com.abirstudio.dwndo.host.json");
         serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap()
     };
     assert!(manifest(&mozilla_hosts)["allowed_extensions"].is_array());
-    // Both copies of the extension connect: the Chrome Web Store's and the app folder's.
+    // The app folder's copy of the extension connects; store copies appear once listed.
     let origins = manifest(&helium_hosts)["allowed_origins"].clone();
-    for id in [
-        "ejoleppdfgjdndddcjoehopknmlglojp",
-        "oogbclbbninliongijffeeggalppliok",
-    ] {
-        let origin = serde_json::json!(format!("chrome-extension://{id}/"));
-        assert!(origins.as_array().unwrap().contains(&origin), "{origins}");
-    }
+    let origin = serde_json::json!(format!("chrome-extension://{UNPACKED_ID}/"));
+    assert!(origins.as_array().unwrap().contains(&origin), "{origins}");
     host("--unregister");
     for dir in [&mozilla_hosts, &helium_hosts] {
-        assert!(!dir.join("com.misterdownloadmanager.host.json").exists());
+        assert!(!dir.join("com.abirstudio.dwndo.host.json").exists());
     }
     let _ = std::fs::remove_dir_all(&home);
 }
@@ -343,11 +343,11 @@ fn brave_origin_alone_is_registered() {
         .env("HOME", &home)
         .env_remove("XDG_CONFIG_HOME")
         .env_remove("APPDIR")
-        .env("MDM_DATA_DIR", &home)
+        .env("DWNDO_DATA_DIR", &home)
         .output()
         .unwrap();
     assert!(out.status.success(), "{out:?}");
-    let file = hosts.join("com.misterdownloadmanager.host.json");
+    let file = hosts.join("com.abirstudio.dwndo.host.json");
     let manifest: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert_eq!(
@@ -370,14 +370,14 @@ fn a_host_inside_an_appimage_mount_is_not_registered() {
         .env("HOME", &home)
         .env_remove("XDG_CONFIG_HOME")
         .env("APPDIR", &mount)
-        .env("MDM_DATA_DIR", &home)
+        .env("DWNDO_DATA_DIR", &home)
         .output()
         .unwrap();
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("AppImage"));
     assert!(
         !home
-            .join(".config/google-chrome/NativeMessagingHosts/com.misterdownloadmanager.host.json")
+            .join(".config/google-chrome/NativeMessagingHosts/com.abirstudio.dwndo.host.json")
             .exists()
     );
     let _ = std::fs::remove_dir_all(&home);

@@ -1,13 +1,11 @@
-"""Builds every app icon size from art/Mister Download Manager.png (made with ChatGPT).
+"""Builds every app icon size from art/DWNDO.png.
 
-- 48 px and up: the full artwork (globe, hat, moustache, arrow and pixel trail).
-- 16-32 px: a tighter crop on the globe, hat and moustache; the fine trail and thin arrow
-  tail turn to noise at small sizes.
-- The source's solid areas are ~1 % transparent (alpha 252-253); they are made opaque so
-  the taskbar never shows through.
+The source is already a square tile with room around the mark (the placeholder icon until an
+official one replaces it), so each size is a plain resize: no crop that would differ between
+small and large sizes.
 
-Writes crates/app/assets/icons/app/mdm-<size>.png, MDM.ico (all sizes) and the
-browser extension's icons. Run from the repository root: python -I tools/icon/build_icon.py
+Writes crates/app/assets/icons/app/dwndo-<size>.png, dwndo.ico (all sizes) and the browser
+extension's icons. Run from the repository root: python -I tools/icon/build_icon.py
 """
 
 from pathlib import Path
@@ -15,47 +13,36 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-SRC = ROOT / "art" / "Mister Download Manager.png"
+SRC = ROOT / "art" / "DWNDO.png"
 APP = ROOT / "crates" / "app" / "assets" / "icons" / "app"
 EXT = ROOT / "extension" / "icons"
 SIZES = [16, 20, 24, 32, 48, 64, 128, 256]
-# The globe + hat + moustache, in source pixels (left, top, right, bottom).
-TIGHT = (330, 60, 1160, 1110)
-
-
-def opaque(im: Image.Image) -> Image.Image:
-    r, g, b, a = im.split()
-    return Image.merge("RGBA", (r, g, b, a.point(lambda v: 255 if v >= 240 else v)))
-
-
-def square(im: Image.Image, box, pad: float) -> Image.Image:
-    c = im.crop(box)
-    w, h = c.size
-    s = int(max(w, h) * (1 + 2 * pad))
-    out = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    out.paste(c, ((s - w) // 2, (s - h) // 2), c)
-    return out
 
 
 def main() -> None:
-    src = opaque(Image.open(SRC).convert("RGBA"))
+    src = Image.open(SRC).convert("RGBA")
     bbox = src.split()[3].point(lambda v: 255 if v > 16 else 0).getbbox()
-    full = square(src, bbox, 0.02)
-    tight = square(src, TIGHT, 0.0)
+    if bbox is None:
+        raise SystemExit(f"{SRC}: no artwork")
+    art = src.crop(bbox)
+    side = max(art.size)
+    tile = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    tile.paste(art, ((side - art.width) // 2, (side - art.height) // 2), art)
+
     icons = {}
     for size in SIZES:
-        base = tight if size <= 32 else full
-        icons[size] = base.resize((size, size), Image.LANCZOS)
-        icons[size].save(APP / f"mdm-{size}.png")
+        icon = tile.resize((size, size), Image.LANCZOS)
+        icons[size] = icon
+        icon.save(APP / f"dwndo-{size}.png")
     big = icons[256]
     big.save(
-        APP / "mdm.ico",
+        APP / "dwndo.ico",
         sizes=[(s, s) for s in SIZES],
         append_images=[icons[s] for s in SIZES if s != 256],
     )
     for size in (16, 32, 48, 128):
         icons[size].save(EXT / f"icon-{size}.png")
-    print("wrote", ", ".join(str(s) for s in SIZES), "+ mdm.ico + extension icons")
+    print("wrote", ", ".join(str(s) for s in SIZES), "+ dwndo.ico + extension icons")
 
 
 if __name__ == "__main__":

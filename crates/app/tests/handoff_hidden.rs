@@ -3,7 +3,7 @@
 //! UI until the window was restored). 0.2.4 closed on it ("egui backend is implemented incorrectly - the user callback was
 //! never called"): Add torrent or Download File Info, opened in a pass that ran while no window
 //! was being drawn, had no event loop to create its window with. The real app, off the screens
-//! (MDM_OFFSCREEN), with a data folder of its own: hidden with `/show tray`, then handed a magnet
+//! (DWNDO_OFFSCREEN), with a data folder of its own: hidden with `/show tray`, then handed a magnet
 //! link (as Windows starts the program for one) and a download (`/d`, the channel the browser's
 //! host uses). Both dialogs must open and the app must keep running.
 //!
@@ -15,7 +15,7 @@ use std::path::Path;
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
-const APP: &str = env!("CARGO_BIN_EXE_misterdownloadmanager");
+const APP: &str = env!("CARGO_BIN_EXE_dwndo");
 
 /// The app's log so far (every file of `logs/`).
 fn log(data: &Path) -> String {
@@ -52,8 +52,8 @@ fn wait_for(app: &mut Child, data: &Path, line: &str, wait: Duration) {
 fn second_launch(data: &Path, args: &[&str]) {
     let status = Command::new(APP)
         .args(args)
-        .env("MDM_DATA_DIR", data)
-        .env("MDM_OFFSCREEN", "1")
+        .env("DWNDO_DATA_DIR", data)
+        .env("DWNDO_OFFSCREEN", "1")
         .status()
         .unwrap();
     assert!(status.success(), "second launch {args:?}: {status}");
@@ -82,8 +82,8 @@ fn hand_overs_while(away: &str) {
     )
     .unwrap();
     let mut app = Command::new(APP)
-        .env("MDM_DATA_DIR", data)
-        .env("MDM_OFFSCREEN", "1")
+        .env("DWNDO_DATA_DIR", data)
+        .env("DWNDO_OFFSCREEN", "1")
         .spawn()
         .unwrap();
     let wait = Duration::from_secs(60);
@@ -92,7 +92,7 @@ fn hand_overs_while(away: &str) {
 
         second_launch(data, &["/show", away]);
         std::thread::sleep(Duration::from_millis(1500));
-        let magnet = "magnet:?xt=urn:btih:5b4f0c3a9e1d27f86c0b3a4e9d1f2a7c6e8b0d14&dn=MDM%20test";
+        let magnet = "magnet:?xt=urn:btih:5b4f0c3a9e1d27f86c0b3a4e9d1f2a7c6e8b0d14&dn=DWNDO%20test";
         second_launch(data, &[magnet]);
         wait_for(&mut app, data, "window opened: add-torrent", wait);
 
@@ -108,8 +108,8 @@ fn hand_overs_while(away: &str) {
     }));
     let _ = Command::new(APP)
         .arg("/exit")
-        .env("MDM_DATA_DIR", data)
-        .env("MDM_OFFSCREEN", "1")
+        .env("DWNDO_DATA_DIR", data)
+        .env("DWNDO_OFFSCREEN", "1")
         .status();
     let until = Instant::now() + Duration::from_secs(15);
     while app.try_wait().unwrap().is_none() && Instant::now() < until {

@@ -25,10 +25,10 @@ use sha2::{Digest, Sha256};
 
 /// yt-dlp's release signing key, from its repository (`public.key`).
 const YTDLP_KEY: &str = include_str!("../keys/yt-dlp.asc");
-/// Mister Download Manager's release signing key (Ed25519, fingerprint
+/// DWNDO's release signing key (Ed25519, fingerprint
 /// 5826D399249DE856EA087D802E293C28E8A69D74): release.yml signs each release's SHA256SUMS.txt
-/// with it (the MDM_RELEASE_KEY secret), and MDM updates itself only from a list it signed.
-const MDM_KEY: &str = include_str!("../keys/mdm-release.asc");
+/// with it (the DWNDO_RELEASE_KEY secret), and DWNDO updates itself only from a list it signed.
+const DWNDO_KEY: &str = include_str!("../keys/mdm-release.asc");
 /// Where releases come from.
 const RELEASES: &str = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest";
 
@@ -49,14 +49,14 @@ pub enum Error {
     /// A program chosen as yt-dlp or ffmpeg (`chosen`) didn't answer as one.
     #[error("this program isn't {0}")]
     NotTheProgram(&'static str),
-    /// A program chosen as a helper is a release MDM can't drive (#236: gallery-dl before 1.20).
+    /// A program chosen as a helper is a release DWNDO can't drive (#236: gallery-dl before 1.20).
     #[error("{name} {version} is too old: it needs {oldest} or newer")]
     TooOld {
         name: &'static str,
         version: String,
         oldest: &'static str,
     },
-    /// MDM's engine could not download it (its own words).
+    /// DWNDO's engine could not download it (its own words).
     #[error("{0}")]
     Download(String),
     /// The chosen network adapter is down or can't reach the server (#35).
@@ -97,14 +97,14 @@ pub fn signed_by_ytdlp(sums: &[u8], sig: &[u8]) -> bool {
 /// Whether `sums` (a release's SHA256SUMS.txt) carries a valid signature `sig` by Mister
 /// Download Manager's release key.
 pub fn signed_by_mdm(sums: &[u8], sig: &[u8]) -> bool {
-    if signed_by(MDM_KEY, sums, sig) {
+    if signed_by(DWNDO_KEY, sums, sig) {
         return true;
     }
     // Update now's end-to-end tests (feature `test-update`, never in a release): a fake
     // release on a lab server, signed with a test key of their own.
     #[cfg(feature = "test-update")]
     if let Some(key) =
-        std::env::var_os("MDM_TEST_UPDATE_KEY").and_then(|p| std::fs::read_to_string(p).ok())
+        std::env::var_os("DWNDO_TEST_UPDATE_KEY").and_then(|p| std::fs::read_to_string(p).ok())
     {
         return signed_by(&key, sums, sig);
     }
@@ -145,11 +145,11 @@ pub(crate) async fn signed_list(
     Ok(String::from_utf8_lossy(&sums).into_owned())
 }
 
-/// MDM's own name, sent when it fetches its helpers and its updates.
-pub const USER_AGENT: &str = concat!("MisterDownloadManager/", env!("CARGO_PKG_VERSION"));
+/// DWNDO's own name, sent when it fetches its helpers and its updates.
+pub const USER_AGENT: &str = concat!("DWNDO/", env!("CARGO_PKG_VERSION"));
 
-/// How MDM downloads its helpers and its updates: through its own engine (several connections,
-/// resumable), as MDM itself, through `proxy` (Options → Proxy / Socks).
+/// How DWNDO downloads its helpers and its updates: through its own engine (several connections,
+/// resumable), as DWNDO itself, through `proxy` (Options → Proxy / Socks).
 pub fn net(proxy: mdm_engine::Proxy) -> mdm_engine::Options {
     mdm_engine::Options {
         user_agent: USER_AGENT.to_owned(),
@@ -158,7 +158,7 @@ pub fn net(proxy: mdm_engine::Proxy) -> mdm_engine::Options {
     }
 }
 
-/// Download `url` into `path` with MDM's own engine (`net`: its connections, the user's proxy),
+/// Download `url` into `path` with DWNDO's own engine (`net`: its connections, the user's proxy),
 /// counting into `progress`, and accept it only when its SHA-256 is `expected` (the engine checks
 /// it, and so do we, on the finished file). An earlier attempt cut off is resumed from where it
 /// stopped. A file that doesn't match is removed.
@@ -228,7 +228,7 @@ pub fn sum_for(sums: &str, name: &str) -> Option<[u8; 32]> {
     })
 }
 
-/// The yt-dlp to use: the person's own (`chosen`), else MDM's install in `dir`
+/// The yt-dlp to use: the person's own (`chosen`), else DWNDO's install in `dir`
 /// (`dir/yt-dlp/current.json`), if any and still there.
 pub fn installed(dir: &Path) -> Option<Installed> {
     chosen::chosen(dir, chosen::Helper::YtDlp).or_else(|| own_ytdlp(dir))
@@ -263,7 +263,7 @@ struct Asset {
 }
 
 /// Install the latest yt-dlp release into `dir` unless the installed one is as new, the program
-/// downloaded with MDM's engine (`net`), counted into `progress`. Returns what is installed
+/// downloaded with DWNDO's engine (`net`), counted into `progress`. Returns what is installed
 /// afterwards.
 pub async fn install_latest(
     dir: &Path,

@@ -202,7 +202,7 @@ pub struct Remote {
     pub parts: crate::app::RequestParts,
 }
 
-/// Fetch a .torrent from the web with MDM's own downloader, as `remote` says; at most
+/// Fetch a .torrent from the web with DWNDO's own downloader, as `remote` says; at most
 /// `mdm_torrent::MAX_TORRENT_FILE` (a bigger file isn't a torrent, and is stopped there).
 pub async fn fetch_torrent(remote: Remote) -> Result<Vec<u8>, String> {
     let not = || crate::errors::torrent(&mdm_torrent::TorrentError::NotATorrent);
@@ -211,7 +211,7 @@ pub async fn fetch_torrent(remote: Remote) -> Result<Vec<u8>, String> {
         .ok_or_else(not)
 }
 
-/// Fetch a small file from the web (a .torrent, an RSS feed) with MDM's own downloader, as
+/// Fetch a small file from the web (a .torrent, an RSS feed) with DWNDO's own downloader, as
 /// `remote` says, into memory: None when it is bigger than `max` bytes (stopped there). Its
 /// temporary file, resume state and part file are removed.
 pub async fn fetch_small(remote: Remote, max: u64) -> Result<Option<Vec<u8>>, String> {
@@ -261,7 +261,7 @@ pub async fn fetch_small(remote: Remote, max: u64) -> Result<Option<Vec<u8>>, St
     bytes
 }
 
-/// The blocklist as MDM converted it (mdm_torrent::blocklist), in the torrent data folder.
+/// The blocklist as DWNDO converted it (mdm_torrent::blocklist), in the torrent data folder.
 pub const BLOCKLIST_FILE: &str = "blocklist.p2p";
 /// The address it was fetched from (another address: fetched again).
 const BLOCKLIST_SOURCE: &str = "blocklist.source";
@@ -284,7 +284,7 @@ pub fn blocklist_updated(url: &str) -> Option<std::time::SystemTime> {
 
 /// Fetch and convert the blocklist at `url` (#40) when it was never converted, comes from
 /// another address now, or is older than `BLOCKLIST_DAYS`; in the background, one at a time
-/// (`busy`), with MDM's own downloader (Proxy / Socks applies). A list that isn't one keeps the
+/// (`busy`), with DWNDO's own downloader (Proxy / Socks applies). A list that isn't one keeps the
 /// last good one. The torrent session reads it when it starts.
 pub fn refresh_blocklist(
     rt: &tokio::runtime::Handle,
@@ -328,7 +328,7 @@ pub fn refresh_blocklist(
                         );
                     }
                 }
-                None => tracing::warn!("blocklist: {url} is not a list MDM can read"),
+                None => tracing::warn!("blocklist: {url} is not a list DWNDO can read"),
             },
             Err(e) => tracing::warn!("blocklist: {e}"),
         }
@@ -688,14 +688,14 @@ enum RunState {
     Failed(String),
 }
 
-/// Off-screen test runs only (MDM_OFFSCREEN): peers every torrent added tries first, from
-/// MDM_LAB_PEERS (`127.0.0.1:6881,…`), the local test swarm (`crates/torrent/examples/swarm.rs`):
+/// Off-screen test runs only (DWNDO_OFFSCREEN): peers every torrent added tries first, from
+/// DWNDO_LAB_PEERS (`127.0.0.1:6881,…`), the local test swarm (`crates/torrent/examples/swarm.rs`):
 /// with no DHT, no local discovery and no incoming connections, a test copy finds it so.
 fn lab_peers() -> Vec<std::net::SocketAddr> {
     if !crate::offscreen() {
         return Vec::new();
     }
-    std::env::var("MDM_LAB_PEERS")
+    std::env::var("DWNDO_LAB_PEERS")
         .unwrap_or_default()
         .split(',')
         .filter_map(|a| a.trim().parse().ok())

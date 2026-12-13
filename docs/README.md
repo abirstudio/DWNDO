@@ -1,23 +1,25 @@
-# Mister Download Manager — documentation
+# DWNDO documentation
 
-Mister Download Manager (MDM) is a free download manager for Windows and Linux (and, still experimental, macOS). It is laid out the way Internet Download Manager users expect: a toolbar, categories on the left, one list of downloads and a browser extension that hands downloads to it.
+DWNDO is a free download manager for Windows 10 and 11 (x64). It is laid out the familiar way: a toolbar, categories on the left, one list of downloads and a browser extension that hands downloads to it. This documentation covers the Windows 0.1.0 release; inherited Linux and macOS code paths are not shipped in it.
 
 These pages explain each part of the program. The tutorials walk through the things people do most, one task each.
+
+Pages inherited from the upstream project may still describe Linux or macOS details that do not apply here; 0.1.0 ships Windows builds only.
 
 ![The main window](images/main-light.webp)
 
 ## Start here
 
-- **[Getting started](getting-started.md)** — install MDM (setup, portable or zip on Windows; the packages on Linux; the .dmg on a Mac), choose a language and find your way around the main window.
+- **[Getting started](getting-started.md)** — install DWNDO (setup or portable ZIP on Windows 10/11 x64), choose a language and find your way around the main window.
 - **[Your first download](guide-first-download.md)** — a two-minute walk-through from copied link to opened file.
 
 ## Downloading
 
 - **[Adding downloads](adding-downloads.md)** — Add URL, the clipboard, the drop target, batch downloads and lists of links, and Start Download versus Download Later.
 - **[Link grabber and archives](link-grabber.md)** — many links at once, in packages; zip, 7z and rar archives extracted when they are downloaded.
-- **[Browser integration](browser-integration.md)** — the extension for Firefox (from addons.mozilla.org), Chrome, Edge, Brave, Opera and Vivaldi (from the Chrome Web Store), which downloads it takes, and what happens when MDM isn't running.
-- **[Run MDM on a server](server.md)** — MDM without a window on a home server or NAS (Docker, Unraid), downloading into its folders; send it downloads from your phone or browser.
-- **[Control MDM from your phone](remote-control.md)** — add links, magnets and torrents from a phone or another computer at home, and watch and control the list.
+- **[Browser integration](browser-integration.md)** — the extension bundled with DWNDO for Chrome, Edge, Brave and Firefox, which downloads it takes, and what happens when DWNDO isn't running.
+- **[Run DWNDO without a window](server.md)** — the inherited `--headless` mode, built from source; DWNDO 0.1.0 ships no Docker images.
+- **[Control DWNDO from your phone](remote-control.md)** — add links, magnets and torrents from a phone or another computer at home, and watch and control the list.
 
 ## Organising
 
@@ -26,7 +28,7 @@ These pages explain each part of the program. The tutorials walk through the thi
 
 ## Speed and connections
 
-- **[Connections and speed](connections-and-speed.md)** — the progress window, how MDM splits a file over several connections, resuming, and the Speed Limiter.
+- **[Connections and speed](connections-and-speed.md)** — the progress window, how DWNDO splits a file over several connections, resuming, and the Speed Limiter.
 
 ## Video and torrents
 
@@ -41,30 +43,30 @@ These pages explain each part of the program. The tutorials walk through the thi
 - **[Options](options.md)** — every page of the Options window.
 - **[Themes](themes.md)** — the built-in looks (Classic, Native, High contrast, Metro, Adwaita, Breeze, Luna, Aero, Aqua), and how to make your own in a text file.
 - **[Languages](languages.md)** — the 86 interface languages, numbers and dates, right-to-left layouts, and how to help translate.
-- **[Portable mode](portable.md)** — run MDM from a folder or a USB stick without installing it.
+- **[Portable mode](portable.md)** — run DWNDO from a folder or a USB stick without installing it.
 - **[Keyboard shortcuts](keyboard-shortcuts.md)** — every key the main window answers, and screen readers.
-- **[Command line and automation](command-line.md)** — IDM's command-line switches, the `misterdownloadmanager-cli` tool, and the automation API other programs can use.
+- **[Command line and automation](command-line.md)** — IDM's command-line switches, the `dwndo-cli` tool, and the automation API other programs can use.
 - **[AI assistants (MCP)](ai-assistants.md)** — let Claude, Cursor, VS Code or another MCP assistant list, add, pause and remove your downloads.
 
 ## Tutorials
 
 - **[Download a file](guide-first-download.md)** — copy a link, add it, open the file.
-- **[Catch downloads from your browser](guide-catch-browser-downloads.md)** — set up the extension so clicked downloads go to MDM.
+- **[Catch downloads from your browser](guide-catch-browser-downloads.md)** — set up the extension so clicked downloads go to DWNDO.
 - **[Download overnight](guide-download-overnight.md)** — queue files and let the Scheduler start them at night.
 - **[Resume a broken download](guide-resume-broken-download.md)** — continue after a cut connection, a crash or an expired link.
-- **[Keep some speed for everything else](guide-keep-speed-for-everything-else.md)** — cap MDM so browsing and calls stay smooth.
+- **[Keep some speed for everything else](guide-keep-speed-for-everything-else.md)** — cap DWNDO so browsing and calls stay smooth.
 - **[Download a video from a page](guide-video-from-page.md)** — pick a quality and save a video.
-- **[Carry MDM on a USB stick](guide-usb-stick.md)** — the portable copy, with downloads saved to the stick.
+- **[Carry DWNDO on a USB stick](guide-usb-stick.md)** — the portable copy, with downloads saved to the stick.
 - **[Find a download in a long list](guide-find-in-long-list.md)** — Find, Find Next and column filters.
 
 ## Help
 
-- **[Crash reports](crash-reports.md)** — what the crash report window shows when MDM closes unexpectedly or stops responding, what a report contains, and how to send it.
+- **[Crash reports](crash-reports.md)** — what the crash report window shows when DWNDO closes unexpectedly or stops responding, what a report contains, and how to send it.
 - **[Troubleshooting](troubleshooting.md)** — what to check when a download fails, the browser doesn't hand over a download, or a schedule doesn't start.
-- **[The browser and MDM aren't connected](browser-help.md)** — what the extension's red **!** means, reason by reason, and how to fix each.
-- **[Releases](https://github.com/anefzaoui/misterdownloadmanager/releases)** — download the latest version.
-- **[Report a problem](https://github.com/anefzaoui/misterdownloadmanager/issues/new/choose)** — or use **Help → Report a problem** in MDM, which fills in your version, system and how MDM was installed for you.
+- **[The browser and DWNDO aren't connected](browser-help.md)** — what the extension's red **!** means, reason by reason, and how to fix each.
+- **[Releases](https://github.com/abirstudio/DWNDO/releases)** — download the latest version.
+- **[Report a problem](https://github.com/abirstudio/DWNDO/issues/new/choose)** — or use **Help → Report a problem** in DWNDO, which fills in your version, system and how DWNDO was installed for you.
 
 ---
 
-> Screenshots in these docs show Windows and the light theme unless noted; on the website each has its dark version beside it. MDM follows the system's dark mode: when Windows (or your desktop) is set to dark, MDM is dark too.
+> Some screenshots in these docs come from the upstream project and show its classic look. DWNDO 0.1.0 starts in its own dark theme; the classic theme remains available in View → Theme.

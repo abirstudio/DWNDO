@@ -97,7 +97,7 @@ async fn main() {
             meta.files.len(),
             meta.total() >> 20
         );
-        // For an off-screen test copy of the app (MDM_LAB_PEERS, torrents.rs).
+        // For an off-screen test copy of the app (DWNDO_LAB_PEERS, torrents.rs).
         let list: Vec<String> = peers.iter().map(|a| a.to_string()).collect();
         println!("peers {}", list.join(","));
     } else {

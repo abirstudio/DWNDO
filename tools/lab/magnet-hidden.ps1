@@ -1,24 +1,24 @@
-# Issue #145: a magnet link or a download handed over from the browser while MDM's main window was
+# Issue #145: a magnet link or a download handed over from the browser while DWNDO's main window was
 # hidden (closed to the notification area) crashed 0.2.4 ("egui backend is implemented incorrectly
 # - the user callback was never called"). This script plays it on a test copy, off the screens:
 #
-#   powershell -File tools/lab/magnet-hidden.ps1 -Exe <dir>\misterdownloadmanager.exe [-State hidden] [-Send magnet]
+#   powershell -File tools/lab/magnet-hidden.ps1 -Exe <dir>\dwndo.exe [-State hidden] [-Send magnet]
 #
 # -Send: what the browser hands over.
 #   magnet    the browser gives a magnet link to Windows, which starts the program with it (the file
 #             association); that second launch passes it to the running copy, which opens Add torrent.
-#   download  the extension gives a download to the native host (misterdownloadmanager-nmhost.exe,
+#   download  the extension gives a download to the native host (dwndo-nmhost.exe,
 #             beside -Exe), started as Firefox starts it (the manifest's path, then the add-on's
 #             ID) with one native message; the host passes it on and the copy opens Download File
 #             Info. The address is on 127.0.0.1 port 9, where nothing answers.
 # -State: visible (the window as it opens), hidden (ShowWindow hides it, as the notification area
-#   does), tray (MDM hides it there itself: `/show tray`, after 0.2.4), minimized,
+#   does), tray (DWNDO hides it there itself: `/show tray`, after 0.2.4), minimized,
 #   dialog (Options open, the main window minimized), twice (two in a row, hidden), restoring (a
 #   plain second launch, which shows the window again, right before), all (each in turn).
-# -Renderer: glow or direct3d (MDM_RENDERER; after 0.2.4).
+# -Renderer: glow or direct3d (DWNDO_RENDERER; after 0.2.4).
 #
-# Each run has its own data folder (MDM_DATA_DIR, deleted after unless -Keep), so nothing touches
-# an installed MDM, its registrations or the browsers. Nothing goes to the internet: the magnet
+# Each run has its own data folder (DWNDO_DATA_DIR, deleted after unless -Keep), so nothing touches
+# an installed DWNDO, its registrations or the browsers. Nothing goes to the internet: the magnet
 # names no tracker, the update check is off, and the torrent engine's DHT, local discovery, UPnP
 # and incoming connections are off. A release that can't turn them off (0.2.4 and older) needs
 # -NoTorrentEngine: a file named `torrents` in its data folder, so its torrent engine can't start.
@@ -34,7 +34,7 @@ param(
   [ValidateSet("magnet", "download")]
   [string]$Send = "magnet",
   [string]$Renderer = "",
-  [string]$Magnet = "magnet:?xt=urn:btih:5b4f0c3a9e1d27f86c0b3a4e9d1f2a7c6e8b0d14&dn=MDM%20test%20145",
+  [string]$Magnet = "magnet:?xt=urn:btih:5b4f0c3a9e1d27f86c0b3a4e9d1f2a7c6e8b0d14&dn=DWNDO%20test%20145",
   [string]$Url = "http://127.0.0.1:9/mdm-test-145.zip",
   [int]$WaitSec = 6,
   [switch]$NoTorrentEngine,
@@ -44,7 +44,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $Exe = (Resolve-Path $Exe).Path
-$Host_ = Join-Path (Split-Path $Exe) "misterdownloadmanager-nmhost.exe"
+$Host_ = Join-Path (Split-Path $Exe) "dwndo-nmhost.exe"
 if ($Send -eq "download" -and -not (Test-Path $Host_)) { throw "no native host beside -Exe: $Host_" }
 Add-Type @"
 using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
@@ -67,7 +67,7 @@ public static class MagWin {
 }
 "@
 $SW_HIDE = 0; $SW_SHOWMINNOACTIVE = 7; $WM_CLOSE = 0x10
-# Windows of the test copy that aren't MDM's own (OpenGL's and the input method's helpers).
+# Windows of the test copy that aren't DWNDO's own (OpenGL's and the input method's helpers).
 $Helpers = "__wglDummyWindowFodder", "NVOGLDC invisible", "Default IME", "MSCTFIME UI"
 
 function Windows-Of([int]$ProcId) {
@@ -109,7 +109,7 @@ function Native-Message([hashtable]$Message) {
   try {
     [IO.File]::WriteAllBytes($msg, [BitConverter]::GetBytes([uint32]$json.Length) + $json)
     $manifest = Join-Path (Split-Path $Exe) "firefox-host.json"
-    $p = Start-Process -FilePath "cmd.exe" -PassThru -WindowStyle Hidden -ArgumentList "/d /c `"`"$Host_`" `"$manifest`" integration@misterdownloadmanager.com < `"$msg`" > `"$out`"`""
+    $p = Start-Process -FilePath "cmd.exe" -PassThru -WindowStyle Hidden -ArgumentList "/d /c `"`"$Host_`" `"$manifest`" dwndo@abirstudio.github.io < `"$msg`" > `"$out`"`""
     if (-not $p.WaitForExit(15000)) { throw "the native host didn't quit" }
     $bytes = [IO.File]::ReadAllBytes($out)
     if ($bytes.Length -lt 4) { return "(no reply)" }
@@ -143,14 +143,14 @@ function Run-State([string]$St) {
   if ($NoTorrentEngine) {
     Set-Content -Encoding Ascii (Join-Path $data "torrents") "not a folder (tools/lab/magnet-hidden.ps1)"
   }
-  $env:MDM_DATA_DIR = $data
-  $env:MDM_OFFSCREEN = "1"
-  if ($Renderer) { $env:MDM_RENDERER = $Renderer } else { Remove-Item Env:MDM_RENDERER -ErrorAction SilentlyContinue }
+  $env:DWNDO_DATA_DIR = $data
+  $env:DWNDO_OFFSCREEN = "1"
+  if ($Renderer) { $env:DWNDO_RENDERER = $Renderer } else { Remove-Item Env:DWNDO_RENDERER -ErrorAction SilentlyContinue }
   $app = Start-Process -FilePath $Exe -PassThru
   $reply = ""
   try {
     # The main window: the copy's first (its title has the version, Options' starts the same).
-    $main = Wait-Window $app.Id "Mister Download Manager*"
+    $main = Wait-Window $app.Id "DWNDO*"
     Start-Sleep -Milliseconds 800
     switch ($St) {
       "visible" { }
@@ -214,7 +214,7 @@ function Run-State([string]$St) {
       }
     }
     if (-not $Keep) { Remove-Item -Recurse -Force $data -ErrorAction SilentlyContinue }
-    Remove-Item Env:MDM_DATA_DIR, Env:MDM_OFFSCREEN, Env:MDM_RENDERER -ErrorAction SilentlyContinue
+    Remove-Item Env:DWNDO_DATA_DIR, Env:DWNDO_OFFSCREEN, Env:DWNDO_RENDERER -ErrorAction SilentlyContinue
   }
 }
 

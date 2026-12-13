@@ -249,18 +249,18 @@ fn a_route_change_closes_what_is_open() {
 }
 
 /// The real yt-dlp and ffmpeg, through `mdm_tools::proc` as the app starts them, against the lab
-/// server. Ignored: it needs `MDM_TEST_YTDLP` (yt-dlp's program) and `MDM_TEST_FFMPEG` (ffmpeg's).
+/// server. Ignored: it needs `DWNDO_TEST_YTDLP` (yt-dlp's program) and `DWNDO_TEST_FFMPEG` (ffmpeg's).
 ///
-///   MDM_TEST_YTDLP=…\yt-dlp.exe MDM_TEST_FFMPEG=…\ffmpeg.exe cargo test -p mdm-tools --test relay -- --ignored --nocapture
+///   DWNDO_TEST_YTDLP=…\yt-dlp.exe DWNDO_TEST_FFMPEG=…\ffmpeg.exe cargo test -p mdm-tools --test relay -- --ignored --nocapture
 #[test]
 #[ignore]
 fn real_helpers_go_through_the_relay() {
     use std::process::Stdio;
     let (Ok(ytdlp), Ok(ffmpeg)) = (
-        std::env::var("MDM_TEST_YTDLP"),
-        std::env::var("MDM_TEST_FFMPEG"),
+        std::env::var("DWNDO_TEST_YTDLP"),
+        std::env::var("DWNDO_TEST_FFMPEG"),
     ) else {
-        panic!("set MDM_TEST_YTDLP and MDM_TEST_FFMPEG");
+        panic!("set DWNDO_TEST_YTDLP and DWNDO_TEST_FFMPEG");
     };
     let ffmpeg_dir = std::path::Path::new(&ffmpeg).parent().unwrap().to_owned();
     let (_rt, lab) = lab();
@@ -290,7 +290,7 @@ fn real_helpers_go_through_the_relay() {
         cmd.stdout(Stdio::null()).stderr(Stdio::piped());
         let out = cmd.output().unwrap();
         let err = String::from_utf8_lossy(&out.stderr).to_string();
-        if std::env::var_os("MDM_TEST_VERBOSE").is_some() {
+        if std::env::var_os("DWNDO_TEST_VERBOSE").is_some() {
             println!(
                 "===== {what}
 {err}"
@@ -377,8 +377,8 @@ fn real_helpers_go_through_the_relay() {
     }
     assert!(other.accept().is_err(), "nothing connected to that server");
 
-    // 3. gallery-dl (when `MDM_TEST_GALLERYDL` names it): a picture by its direct address.
-    if let Ok(gdl) = std::env::var("MDM_TEST_GALLERYDL") {
+    // 3. gallery-dl (when `DWNDO_TEST_GALLERYDL` names it): a picture by its direct address.
+    if let Ok(gdl) = std::env::var("DWNDO_TEST_GALLERYDL") {
         lab.clear_log();
         let ours = vec!["-D".into(), dir.path().to_string_lossy().into_owned()];
         let tool = mdm_tools::chosen::ask(

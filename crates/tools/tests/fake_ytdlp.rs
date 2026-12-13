@@ -5,7 +5,7 @@
 //!
 //! One program, three roles (no test harness, `harness = false`):
 //! - run as `fake-ytdlp[.exe]` (a copy of itself): it is yt-dlp;
-//! - run with `MDM_SUBS_RETRY_SECS` set (the retry's pause, shortened): it runs the checks;
+//! - run with `DWNDO_SUBS_RETRY_SECS` set (the retry's pause, shortened): it runs the checks;
 //! - run plainly (`cargo test`): it runs itself again with that variable, the way to set it
 //!   without touching its own environment.
 
@@ -21,7 +21,7 @@ fn main() -> ExitCode {
     if name.as_deref() == Some("fake-ytdlp") {
         return fake_ytdlp();
     }
-    if std::env::var_os("MDM_SUBS_RETRY_SECS").is_some() {
+    if std::env::var_os("DWNDO_SUBS_RETRY_SECS").is_some() {
         checks(&me);
         job_checks(&me);
         list_checks(&me);
@@ -29,7 +29,7 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let status = Command::new(&me)
-        .env("MDM_SUBS_RETRY_SECS", "1")
+        .env("DWNDO_SUBS_RETRY_SECS", "1")
         .status()
         .expect("run the checks");
     if status.success() {
@@ -132,8 +132,8 @@ fn fake_ytdlp() -> ExitCode {
         );
         return ExitCode::FAILURE;
     }
-    println!("MDMP 1024 4096 NA 1000");
-    println!("MDMQ 18 640x360");
+    println!("DWNDOP 1024 4096 NA 1000");
+    println!("DWNDOQ 18 640x360");
     // #79: it falls over mid-way, leaving a helper running (Windows: the launcher's child).
     if mode == "crash" {
         let me = std::env::current_exe().unwrap();
@@ -151,7 +151,7 @@ fn fake_ytdlp() -> ExitCode {
     if mode == "odd-lines" {
         out_bytes(b"\xff\xfe [download] Destination: \xde\xfd.mp4\n");
         println!("not one of our lines");
-        println!("MDMP NA NA NA NA");
+        println!("DWNDOP NA NA NA NA");
     }
     // #79: silent for a while, as when ffmpeg merges a long video.
     if let Some(secs) = mode.strip_prefix("quiet:") {
@@ -178,7 +178,7 @@ fn fake_ytdlp() -> ExitCode {
         std::fs::write(&video, vec![0u8; 4096]).unwrap();
         if mode == "odd-lines" {
             // The path in a one-byte code page: every letter beyond ASCII one byte, not UTF-8.
-            let mut line = b"MDMF ".to_vec();
+            let mut line = b"DWNDOF ".to_vec();
             line.extend(
                 video
                     .chars()
@@ -187,7 +187,7 @@ fn fake_ytdlp() -> ExitCode {
             line.push(b'\n');
             out_bytes(&line);
         } else {
-            println!("MDMF {video}");
+            println!("DWNDOF {video}");
         }
     }
     ExitCode::SUCCESS
@@ -308,7 +308,7 @@ fn log_of(p: &mdm_tools::video::Progress) -> Vec<String> {
 fn job_checks(me: &Path) {
     let none = Subs::default();
 
-    // Silent for 30 s (ffmpeg merging a long video): no timeout of MDM's own ends it.
+    // Silent for 30 s (ffmpeg merging a long video): no timeout of DWNDO's own ends it.
     let (p, files, _o) = download_as(me, "quiet:30", &none, "b", "Talk");
     assert!(matches!(p.state, State::Done(_)), "quiet: {:?}", p.state);
     assert_eq!(files, ["Talk.mp4"]);

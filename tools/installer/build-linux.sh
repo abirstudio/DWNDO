@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Builds the Linux release into target/dist/ (up to 0.2.4, each name ended in "-experimental"):
-#   MisterDownloadManager-<version>-linux-x86_64.AppImage        runs on most distros
-#   MisterDownloadManager-<version>-linux-x86_64.AppImage.zsync  its updates (AppImage tools)
-#   MisterDownloadManager-<version>-linux-x86_64.tar.gz          the plain programs
-#   MisterDownloadManager-<version>-linux-x86_64.deb             Debian, Ubuntu, Mint
-#   MisterDownloadManager-<version>-linux-x86_64.rpm             Fedora, RHEL, openSUSE
+#   DWNDO-<version>-linux-x86_64.AppImage        runs on most distros
+#   DWNDO-<version>-linux-x86_64.AppImage.zsync  its updates (AppImage tools)
+#   DWNDO-<version>-linux-x86_64.tar.gz          the plain programs
+#   DWNDO-<version>-linux-x86_64.deb             Debian, Ubuntu, Mint
+#   DWNDO-<version>-linux-x86_64.rpm             Fedora, RHEL, openSUSE
 # Update now (crates/tools/src/update.rs), the website (tools/website/build.py) and the docs
 # look for these names, and still for the "-experimental" ones of older releases.
 # Needs: cargo, pwsh (the extension), python3 with Pillow (the icon), dpkg-deb, rpmbuild, network access (appimagetool is fetched),
@@ -17,8 +17,8 @@ dist="$root/target/dist"
 bin="$root/target/release"
 version="$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' "$root/Cargo.toml" | head -1)"
 [ -n "$version" ] || { echo "no version in Cargo.toml" >&2; exit 1; }
-name="MisterDownloadManager-$version-linux-x86_64"
-programs=(misterdownloadmanager misterdownloadmanager-nmhost misterdownloadmanager-cli misterdownloadmanager-mcp)
+name="DWNDO-$version-linux-x86_64"
+programs=(dwndo dwndo-nmhost dwndo-cli dwndo-mcp)
 
 if [ "${1:-}" != "--no-build" ]; then
   # The build machine's paths out of the programs (#25): panic locations and debug info say
@@ -37,8 +37,8 @@ mkdir -p "$stage"
 # One tree in the usual Linux layout; every package is made from it.
 tree="$stage/tree"
 mkdir -p "$tree/usr/bin" "$tree/usr/share/applications" \
-  "$tree/usr/share/icons/hicolor/256x256/apps" "$tree/usr/share/misterdownloadmanager" \
-  "$tree/usr/share/doc/misterdownloadmanager"
+  "$tree/usr/share/icons/hicolor/256x256/apps" "$tree/usr/share/dwndo" \
+  "$tree/usr/share/doc/dwndo"
 for p in "${programs[@]}"; do install -m 755 "$bin/$p" "$tree/usr/bin/$p"; done
 # Crash reports: the release's symbols from the programs' debug info (the -symbols zip), then the
 # programs without it or their symbol table (#25; the build id that matches them to the symbols,
@@ -52,22 +52,22 @@ glibc=$(for p in "${programs[@]}"; do objdump -T "$tree/usr/bin/$p"; done \
   | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1)
 [ -n "$glibc" ] || { echo "no glibc version found in the programs" >&2; exit 1; }
 echo "the programs need glibc $glibc or newer"
-cp -r "$root/target/extension/chromium" "$tree/usr/share/misterdownloadmanager/extension-chromium"
-cp "$root/target/extension/mdm-firefox.xpi" "$tree/usr/share/misterdownloadmanager/"
-cp "$root/LICENSE" "$root/ATTRIBUTION.md" "$tree/usr/share/doc/misterdownloadmanager/"
-python3 - "$root/art/Mister Download Manager.png" \
-  "$tree/usr/share/icons/hicolor/256x256/apps/misterdownloadmanager.png" <<'EOF'
+cp -r "$root/target/extension/chromium" "$tree/usr/share/dwndo/extension-chromium"
+cp "$root/target/extension/mdm-firefox.xpi" "$tree/usr/share/dwndo/"
+cp "$root/LICENSE" "$root/ATTRIBUTION.md" "$tree/usr/share/doc/dwndo/"
+python3 - "$root/art/DWNDO.png" \
+  "$tree/usr/share/icons/hicolor/256x256/apps/dwndo.png" <<'EOF'
 import sys
 from PIL import Image
 Image.open(sys.argv[1]).convert("RGBA").resize((256, 256), Image.LANCZOS).save(sys.argv[2])
 EOF
-cat > "$tree/usr/share/applications/misterdownloadmanager.desktop" <<EOF
+cat > "$tree/usr/share/applications/dwndo.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=Mister Download Manager
+Name=DWNDO
 Comment=Download manager
-Exec=misterdownloadmanager %U
-Icon=misterdownloadmanager
+Exec=dwndo %U
+Icon=dwndo
 Terminal=false
 Categories=Network;FileTransfer;
 MimeType=x-scheme-handler/magnet;application/x-bittorrent;
@@ -77,22 +77,22 @@ EOF
 plain="$stage/$name"
 mkdir -p "$plain"
 for p in "${programs[@]}"; do cp "$tree/usr/bin/$p" "$plain/"; done
-cp -r "$tree/usr/share/misterdownloadmanager/extension-chromium" "$plain/extension-chromium"
-cp "$tree/usr/share/misterdownloadmanager/mdm-firefox.xpi" "$plain/"
+cp -r "$tree/usr/share/dwndo/extension-chromium" "$plain/extension-chromium"
+cp "$tree/usr/share/dwndo/mdm-firefox.xpi" "$plain/"
 cp "$root/LICENSE" "$root/ATTRIBUTION.md" "$plain/"
 tar -C "$stage" -czf "$dist/$name.tar.gz" "$name"
 
 # .deb. Its dependencies, and the .rpm's: the libraries the window loads at run time. Without
-# libxkbcommon-x11 (winit's keyboard under X11, and XWayland, MDM's default in a Wayland session)
+# libxkbcommon-x11 (winit's keyboard under X11, and XWayland, DWNDO's default in a Wayland session)
 # the window panics at start; EGL draws Wayland windows; without the CA certificates no download
 # starts, HTTP ones too ("No CA certificates were loaded from the system"). GTK pulls in the rest.
 # The browsers' host manifests for everyone (#266), in the .deb and .rpm only: each folder the
 # browsers read them from (/etc/opt/chrome, /etc/chromium, /etc/opt/edge, /usr/lib/mozilla and
-# /usr/lib64/mozilla), naming /usr/bin/misterdownloadmanager-nmhost. The package owns them, so
-# uninstalling it removes them (not conffiles: `apt remove` takes them too), and MDM writes none
+# /usr/lib64/mozilla), naming /usr/bin/dwndo-nmhost. The package owns them, so
+# uninstalling it removes them (not conffiles: `apt remove` takes them too), and DWNDO writes none
 # in the home folder for a browser that reads them. The AppImage and the tar.gz register per user.
 system="$stage/system"
-"$tree/usr/bin/misterdownloadmanager-nmhost" --package-manifests "$system"
+"$tree/usr/bin/dwndo-nmhost" --package-manifests "$system"
 deb="$stage/deb"
 cp -r "$tree" "$deb"
 # Debian and Ubuntu's Firefox reads /usr/lib/mozilla; lib64's is Fedora's and openSUSE's.
@@ -100,14 +100,14 @@ cp -r "$system/." "$deb/"
 rm -rf "$deb/usr/lib64"
 mkdir -p "$deb/DEBIAN"
 cat > "$deb/DEBIAN/control" <<EOF
-Package: misterdownloadmanager
+Package: dwndo
 Version: $version
 Architecture: amd64
-Maintainer: Mister Download Manager <https://github.com/anefzaoui/misterdownloadmanager>
+Maintainer: DWNDO <https://github.com/abirstudio/DWNDO>
 Depends: libc6 (>= $glibc), libgtk-3-0, libgl1, libegl1, libxkbcommon0, libxkbcommon-x11-0, ca-certificates
 Section: net
 Priority: optional
-Homepage: https://github.com/anefzaoui/misterdownloadmanager
+Homepage: https://github.com/abirstudio/DWNDO
 Description: Download manager
  Speeds up downloads with several connections at once, resumes them, catches them from the
  browser, and downloads videos and torrents.
@@ -118,12 +118,12 @@ dpkg-deb --root-owner-group --build "$deb" "$dist/$name.deb"
 rpm="$stage/rpm"
 mkdir -p "$rpm"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
 cat > "$rpm/SPECS/mdm.spec" <<EOF
-Name: misterdownloadmanager
+Name: dwndo
 Version: $version
 Release: 1
 Summary: Download manager
 License: GPL-3.0-or-later
-URL: https://github.com/anefzaoui/misterdownloadmanager
+URL: https://github.com/abirstudio/DWNDO
 Requires: glibc >= $glibc, gtk3, mesa-libGL, mesa-libEGL, libxkbcommon, libxkbcommon-x11, ca-certificates
 AutoReqProv: no
 
@@ -136,14 +136,14 @@ cp -a "$tree/." %{buildroot}/
 cp -a "$system/." %{buildroot}/
 
 %files
-/usr/bin/misterdownloadmanager
-/usr/bin/misterdownloadmanager-nmhost
-/usr/bin/misterdownloadmanager-cli
-/usr/bin/misterdownloadmanager-mcp
-/usr/share/applications/misterdownloadmanager.desktop
-/usr/share/icons/hicolor/256x256/apps/misterdownloadmanager.png
-/usr/share/misterdownloadmanager
-/usr/share/doc/misterdownloadmanager
+/usr/bin/dwndo
+/usr/bin/dwndo-nmhost
+/usr/bin/dwndo-cli
+/usr/bin/dwndo-mcp
+/usr/share/applications/dwndo.desktop
+/usr/share/icons/hicolor/256x256/apps/dwndo.png
+/usr/share/dwndo
+/usr/share/doc/dwndo
 $(cd "$system" && find . -mindepth 1 -type d | sed 's|^\.||' | grep -Ev '^/(etc|etc/opt|usr|usr/lib|usr/lib64)$' | sort | sed 's|^|%dir |')
 $(cd "$system" && find . -type f | sed 's|^\.||' | sort)
 EOF
@@ -153,16 +153,16 @@ cp "$rpm"/RPMS/x86_64/*.rpm "$dist/$name.rpm"
 # AppImage: the same tree as an AppDir.
 appdir="$stage/AppDir"
 cp -r "$tree" "$appdir"
-ln -s usr/bin/misterdownloadmanager "$appdir/AppRun"
-cp "$tree/usr/share/applications/misterdownloadmanager.desktop" "$appdir/"
-cp "$tree/usr/share/icons/hicolor/256x256/apps/misterdownloadmanager.png" "$appdir/"
+ln -s usr/bin/dwndo "$appdir/AppRun"
+cp "$tree/usr/share/applications/dwndo.desktop" "$appdir/"
+cp "$tree/usr/share/icons/hicolor/256x256/apps/dwndo.png" "$appdir/"
 tool="$stage/appimagetool"
 python3 "$root/tools/installer/fetch_release.py" AppImage/appimagetool continuous appimagetool-x86_64.AppImage "$tool"
 chmod +x "$tool"
 # Update information (#24): AppImageLauncher, Gear Lever and AppImageUpdate read it from the
-# AppImage, find the latest release's .zsync and download only the parts that changed. MDM's own
+# AppImage, find the latest release's .zsync and download only the parts that changed. DWNDO's own
 # Update now doesn't need it. The pattern also matches the names up to 0.2.4, with "-experimental".
-update="gh-releases-zsync|anefzaoui|misterdownloadmanager|latest|MisterDownloadManager-*-linux-x86_64*.AppImage.zsync"
+update="gh-releases-zsync|abirstudio|DWNDO|latest|DWNDO-*-linux-x86_64*.AppImage.zsync"
 # No FUSE on CI runners: the tool runs from its own extracted copy.
 # zstd at its strongest level (#25; unpacking is as fast): the tool's 128K blocks stay, as 1M
 # blocks make the AppImage start slower (AppImage/appimagetool#64).

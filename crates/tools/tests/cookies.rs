@@ -10,7 +10,7 @@
 //! Ignored: it needs yt-dlp's program, and for the browser part a Firefox profile folder whose
 //! `cookies.sqlite` has the cookie `ff=from-firefox` for 127.0.0.1:
 //!
-//!   MDM_TEST_YTDLP=…\yt-dlp.exe [MDM_TEST_FIREFOX_PROFILE=<folder>] cargo test -p mdm-tools --test cookies -- --ignored --nocapture
+//!   DWNDO_TEST_YTDLP=…\yt-dlp.exe [DWNDO_TEST_FIREFOX_PROFILE=<folder>] cargo test -p mdm-tools --test cookies -- --ignored --nocapture
 
 use std::time::{Duration, Instant};
 
@@ -91,7 +91,8 @@ fn download(exe: &std::path::Path, url: &str, browser: &FromBrowser) -> (State, 
 #[test]
 #[ignore]
 fn whose_cookies_ytdlp_sends() {
-    let exe = std::path::PathBuf::from(std::env::var("MDM_TEST_YTDLP").expect("MDM_TEST_YTDLP"));
+    let exe =
+        std::path::PathBuf::from(std::env::var("DWNDO_TEST_YTDLP").expect("DWNDO_TEST_YTDLP"));
     let rt = tokio::runtime::Runtime::new().unwrap();
     let lab = rt.block_on(LabServer::start(Config::default())).unwrap();
     let path = "/gen/1M/clip.mp4";
@@ -192,8 +193,8 @@ fn whose_cookies_ytdlp_sends() {
         assert!(!cookie.contains("SID="), "{cookie:?}");
     }
 
-    let Ok(profile) = std::env::var("MDM_TEST_FIREFOX_PROFILE") else {
-        println!("MDM_TEST_FIREFOX_PROFILE not set: the browser's part not run");
+    let Ok(profile) = std::env::var("DWNDO_TEST_FIREFOX_PROFILE") else {
+        println!("DWNDO_TEST_FIREFOX_PROFILE not set: the browser's part not run");
         return;
     };
     // 4. Options → Cookies for video sites: Firefox's (the throwaway profile) when the extension
