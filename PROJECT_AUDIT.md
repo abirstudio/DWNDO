@@ -110,6 +110,11 @@ Checked on locally built 0.1.0 artifacts on 2026-12-13, on Windows 11 x64 with t
 - `SHA256SUMS.txt` matches the installer and the portable ZIP. Local build:
   setup `ea375ece12b9cc2b0385678ea9e7077742aea488006caa3ee3b3e410f33c2a2d`,
   portable `fa98d91390b01c68c39622a9ee00b572c828c5d21586f951317e204916ccfa69`.
+- The published `v0.1.0` GitHub release assets were downloaded again and checked on
+  2026-12-13: `SHA256SUMS.txt` matches both files, the downloaded installer repeated the
+  silent per-user install and uninstall above, and its app started headless. Release build:
+  setup `53c173d6d0a59054f27fc72605ed1f88497205fe83259a72f7cb18e3fe97e759`,
+  portable `6c8e70cc62fd005b0335bbc0e6d66461771e4b64af61587e5abad09504c7aa34`.
 
 Not exercised before publishing:
 
