@@ -86,11 +86,22 @@ jobs:
 
           $test = Join-Path $env:RUNNER_TEMP "dwndo-install"
           Remove-Item $test -Recurse -Force -ErrorAction SilentlyContinue
-          Start-Process -FilePath (Resolve-Path $setup) -Wait -ArgumentList @(
-            "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-",
-            "/DIR=`"$test`"") -PassThru | ForEach-Object {
-            if ($_.ExitCode -ne 0) { throw "installer exited $($_.ExitCode)" }
+
+          # Start-Process -PassThru does not report the exit code reliably under PowerShell 7,
+          # so drive the installer through a real process handle.
+          function Invoke-Exe([string] $exe, [string[]] $arguments) {
+            $psi = [System.Diagnostics.ProcessStartInfo]::new()
+            $psi.FileName = $exe
+            $psi.UseShellExecute = $false
+            foreach ($argument in $arguments) { $psi.ArgumentList.Add($argument) }
+            $process = [System.Diagnostics.Process]::Start($psi)
+            $process.WaitForExit()
+            if ($process.ExitCode -ne 0) { throw "$exe exited $($process.ExitCode)" }
           }
+
+          Invoke-Exe (Resolve-Path $setup).Path @(
+            "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/CURRENTUSER",
+            "/DIR=$test")
           foreach ($exe in "dwndo.exe", "dwndo-cli.exe", "dwndo-nmhost.exe", "dwndo-mcp.exe") {
             if (-not (Test-Path (Join-Path $test $exe))) { throw "installer did not write $exe" }
           }
@@ -99,7 +110,7 @@ jobs:
           }
           $uninstall = Join-Path $test "unins000.exe"
           if (Test-Path $uninstall) {
-            Start-Process -FilePath $uninstall -Wait -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")
+            Invoke-Exe $uninstall @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")
           }
           Remove-Item $test -Recurse -Force -ErrorAction SilentlyContinue
 
