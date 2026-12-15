@@ -4,6 +4,9 @@
 # Local, untracked study material (vendor docs extracted for reading)
 /.study/
 
+# Visual brainstorming sessions (mockups, never shipped)
+/.superpowers/
+
 # Editor / OS
 .vscode/
 .idea/

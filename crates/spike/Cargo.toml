@@ -1,0 +1,27 @@
+[package]
+name = "dwndo-spike"
+description = "Throwaway shell prototype for the DWNDO v2 UI review"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "dwndo-spike"
+path = "src/main.rs"
+
+[dependencies]
+eframe.workspace = true
+egui.workspace = true
+log = "0.4"
+
+[target.'cfg(windows)'.dependencies]
+eframe = { workspace = true, features = ["wgpu_no_default_features"] }
+wgpu = { version = "30.0", default-features = false, features = ["dx12", "wgsl"] }
+windows-sys.workspace = true
+raw-window-handle = "0.6"
+
+[lints]
+workspace = true

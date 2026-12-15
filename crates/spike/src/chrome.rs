@@ -1,0 +1,362 @@
+//! Custom title bar, sidebar and status bar.
+
+use egui::{
+    Align2, Color32, CornerRadius, Id, Rect, Response, Role, Sense, Ui, Vec2, ViewportCommand,
+    pos2, vec2,
+};
+
+use crate::app::{App, Nav};
+use crate::fonts::{self, Weight};
+use crate::model::{self, Status};
+use crate::paint::{self, Icon, anim};
+use crate::theme::with_alpha;
+
+const CLOSE_HOVER: Color32 = Color32::from_rgb(0xC4, 0x2B, 0x1C);
+
+pub fn title_bar(app: &App, ui: &mut Ui, rect: Rect) {
+    let p = app.palette;
+    let reduced = app.reduced_motion;
+    let ctx = ui.ctx().clone();
+    let painter = ui.painter().clone();
+    let maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+
+    // Brand mark and wordmark.
+    let mark = Rect::from_min_size(pos2(rect.left() + 14.0, rect.top() + 7.0), Vec2::splat(18.0));
+    painter.rect_filled(mark, CornerRadius::same(5), p.accent);
+    paint::icon(&painter, Icon::Download, mark.shrink(3.0), p.accent_ink, 1.5);
+    paint::text(
+        &painter,
+        pos2(mark.right() + 8.0, rect.center().y - 1.0),
+        Align2::LEFT_CENTER,
+        "DWNDO",
+        fonts::font(13.0, Weight::Bold),
+        p.text,
+    );
+    paint::text(
+        &painter,
+        pos2(mark.right() + 62.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        "shell prototype",
+        fonts::font(9.5, Weight::Medium),
+        p.text_muted,
+    );
+
+    // Caption buttons, 44x32 each.
+    let close = Rect::from_min_size(pos2(rect.right() - 44.0, rect.top()), vec2(44.0, rect.height()));
+    let max = close.translate(vec2(-44.0, 0.0));
+    let min = max.translate(vec2(-44.0, 0.0));
+
+    // Drag region: everything left of the caption buttons.
+    let drag_rect = Rect::from_min_max(
+        pos2(rect.left() + 4.0, rect.top()),
+        pos2(min.left() - 4.0, rect.bottom()),
+    );
+    let drag = ui.interact(drag_rect, Id::unique("title-drag"), Sense::click_and_drag());
+    if drag.drag_started() {
+        ctx.send_viewport_cmd(ViewportCommand::StartDrag);
+    }
+    if drag.double_clicked() {
+        ctx.send_viewport_cmd(ViewportCommand::Maximized(!maximized));
+    }
+
+    caption_button(ui, Id::unique("cap-min"), min, Icon::Minimize, false, &p, reduced, |ctx| {
+        ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
+    });
+    caption_button(
+        ui,
+        Id::unique("cap-max"),
+        max,
+        if maximized { Icon::Restore } else { Icon::Maximize },
+        false,
+        &p,
+        reduced,
+        |ctx| ctx.send_viewport_cmd(ViewportCommand::Maximized(!maximized)),
+    );
+    caption_button(ui, Id::unique("cap-close"), close, Icon::Close, true, &p, reduced, |ctx| {
+        ctx.send_viewport_cmd(ViewportCommand::Close);
+    });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn caption_button(
+    ui: &mut Ui,
+    id: Id,
+    rect: Rect,
+    icon_: Icon,
+    is_close: bool,
+    p: &crate::theme::Palette,
+    reduced: bool,
+    on_click: impl FnOnce(&egui::Context),
+) -> Response {
+    let resp = ui.interact(rect, id, Sense::click());
+    let hov = anim(ui.ctx(), reduced, id.with("hover"), resp.hovered(), 0.12);
+    let press = anim(
+        ui.ctx(),
+        reduced,
+        id.with("press"),
+        resp.is_pointer_button_down_on(),
+        0.09,
+    );
+    let painter = ui.painter();
+    if is_close {
+        if hov > 0.001 {
+            painter.rect_filled(rect, 0.0, with_alpha(CLOSE_HOVER, hov));
+        }
+        if press > 0.001 {
+            painter.rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(0, 0, 0, (46.0 * press) as u8));
+        }
+    } else if hov > 0.001 {
+        painter.rect_filled(rect, 0.0, with_alpha(p.text, 0.09 * hov));
+    }
+    let glyph = rect.shrink2(vec2(14.0, 9.5));
+    if is_close {
+        if hov < 0.999 {
+            paint::icon(painter, icon_, glyph, with_alpha(p.text, 1.0 - hov), 1.2);
+        }
+        if hov > 0.001 {
+            paint::icon(painter, icon_, glyph, with_alpha(Color32::WHITE, hov), 1.2);
+        }
+    } else {
+        paint::icon(painter, icon_, glyph, p.text, 1.2);
+    }
+    if resp.clicked() {
+        on_click(ui.ctx());
+    }
+    resp.widget_info(|| egui::WidgetInfo::labeled(Role::Button, true, format!("{icon_:?}")));
+    resp
+}
+
+pub fn sidebar(app: &mut App, ui: &mut Ui, rect: Rect) {
+    let item_w = rect.width() - 16.0;
+    let active_n = app.model.count(Status::Downloading);
+    let top = [
+        (Nav::Downloads, "Downloads", Icon::Download, Some(active_n)),
+        (Nav::Queues, "Queues", Icon::Queues, Some(3)),
+        (Nav::Scheduled, "Scheduled", Icon::Calendar, None),
+        (Nav::History, "History", Icon::History, None),
+    ];
+    let mut y = rect.top() + 10.0;
+    for (nav, label, icon_, badge) in top {
+        let r = Rect::from_min_size(pos2(rect.left() + 8.0, y), vec2(item_w, 32.0));
+        nav_item(app, ui, r, nav, label, icon_, badge);
+        y += 34.0;
+    }
+    let settings = Rect::from_min_size(pos2(rect.left() + 8.0, rect.bottom() - 8.0 - 32.0), vec2(item_w, 32.0));
+    nav_item(app, ui, settings, Nav::Settings, "Settings", Icon::Settings, None);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn nav_item(
+    app: &mut App,
+    ui: &mut Ui,
+    rect: Rect,
+    nav: Nav,
+    label: &str,
+    icon_: Icon,
+    badge: Option<usize>,
+) {
+    let p = app.palette;
+    let reduced = app.reduced_motion;
+    let active = app.nav == nav;
+    let id = Id::unique(("nav", label));
+    let resp = ui.interact(rect, id, Sense::click());
+    let hov = anim(ui.ctx(), reduced, id.with("hover"), resp.hovered(), 0.12);
+    let press = anim(
+        ui.ctx(),
+        reduced,
+        id.with("press"),
+        resp.is_pointer_button_down_on(),
+        0.09,
+    );
+    let painter = ui.painter();
+    let r = rect.shrink2(vec2(press * 0.5, press * 0.75));
+    let radius = CornerRadius::same(6);
+    if active {
+        painter.rect_filled(r, radius, p.accent_soft);
+        // 2 px accent marker at the leading edge.
+        let marker = Rect::from_center_size(pos2(r.left() + 4.0, r.center().y), vec2(2.0, 14.0));
+        painter.rect_filled(marker, CornerRadius::same(1), p.accent);
+    } else if hov > 0.001 {
+        painter.rect_filled(r, radius, with_alpha(p.surface_hover, hov));
+    }
+
+    let icon_color = if active { p.accent } else { p.text_muted };
+    let icon_rect = Rect::from_center_size(pos2(r.left() + 26.0, r.center().y), Vec2::splat(16.0));
+    paint::icon(painter, icon_, icon_rect, icon_color, 1.4);
+
+    let label_color = if active { p.text } else { with_alpha(p.text, 0.86) };
+    let label_weight = if active { Weight::SemiBold } else { Weight::Medium };
+    paint::text(
+        painter,
+        pos2(r.left() + 44.0, r.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        fonts::font(12.0, label_weight),
+        label_color,
+    );
+
+    if let Some(n) = badge {
+        paint::text(
+            painter,
+            pos2(r.right() - 10.0, r.center().y),
+            Align2::RIGHT_CENTER,
+            &n.to_string(),
+            fonts::font(10.5, Weight::Medium),
+            if active { p.accent } else { p.text_muted },
+        );
+    }
+
+    if resp.clicked() && app.nav != nav {
+        app.nav = nav;
+        if nav != Nav::Downloads {
+            app.notify(format!("{label} is not part of this shell prototype"));
+        }
+    }
+    resp.widget_info(|| egui::WidgetInfo::selected(Role::Button, true, active, label));
+}
+
+pub fn status_bar(app: &mut App, ui: &mut Ui, rect: Rect) {
+    let p = app.palette;
+    let reduced = app.reduced_motion;
+    let ctx = ui.ctx().clone();
+    let painter = ui.painter().clone();
+    let cy = rect.center().y;
+
+    // Left: transient notice, or the live counts.
+    let (left, left_color) = if let Some((msg, _)) = &app.notice {
+        (msg.clone(), p.text)
+    } else {
+        (
+            format!(
+                "{} active · {} queued · {} paused",
+                app.model.count(Status::Downloading),
+                app.model.count(Status::Queued),
+                app.model.count(Status::Paused)
+            ),
+            p.text_muted,
+        )
+    };
+    let left_max = rect.width() - 240.0;
+    paint::elided(
+        &painter,
+        pos2(rect.left() + 14.0, cy),
+        Align2::LEFT_CENTER,
+        &left,
+        fonts::font(10.0, Weight::Medium),
+        left_color,
+        left_max.max(60.0),
+    );
+
+    // Right side, laid out right to left: theme, limiter, total, sparkline.
+    let mut x = rect.right() - 8.0;
+    let theme_rect = Rect::from_min_size(pos2(x - 24.0, rect.top() + 1.0), vec2(24.0, 20.0));
+    x -= 26.0;
+    let theme_icon = if p.is_dark() { Icon::Moon } else { Icon::Sun };
+    let theme = paint::icon_button(ui, Id::unique("status-theme"), theme_rect, theme_icon, &p, reduced, p.text_muted);
+    let theme = theme.on_hover_text("Toggle theme (Ctrl+T)");
+    if theme.clicked() {
+        app.toggle_mode(&ctx);
+    }
+
+    let limiter_rect = Rect::from_min_size(pos2(x - 24.0, rect.top() + 1.0), vec2(24.0, 20.0));
+    x -= 30.0;
+    let limiter = paint::icon_button(ui, Id::unique("status-limiter"), limiter_rect, Icon::Gauge, &p, reduced, p.text_muted);
+    let limiter = limiter.on_hover_text("Speed limiter");
+    if limiter.clicked() {
+        app.notify("Speed limiter: unlimited (the popover is not part of this prototype)");
+    }
+
+    let total = app.model.total_speed();
+    let total_text = format!("Total {}", model::fmt_speed(total));
+    let total_font = fonts::font(10.5, Weight::SemiBold);
+    let total_w = painter
+        .layout_no_wrap(total_text.clone(), total_font.clone(), p.text)
+        .size()
+        .x;
+    let total_rect = paint::text(
+        &painter,
+        pos2(x, cy),
+        Align2::RIGHT_CENTER,
+        &total_text,
+        total_font,
+        if app.model.any_active() { p.text } else { p.text_muted },
+    );
+    let _ = total_rect;
+    x -= total_w + 10.0;
+
+    // 60 x 12 sparkline: twelve 3 px bars, 2 px gaps.
+    let spark = Rect::from_min_size(pos2(x - 58.0, cy - 6.0), vec2(58.0, 12.0));
+    let len = app.model.history.len();
+    let start = len.saturating_sub(12);
+    let recent = &app.model.history[start..];
+    let max = recent.iter().fold(0.0f32, |m, v| m.max(*v)).max(1.0);
+    let active = app.model.any_active();
+    for (i, value) in recent.iter().enumerate() {
+        let h = ((*value / max) * 12.0).clamp(1.5, 12.0);
+        let bar = Rect::from_min_size(
+            pos2(spark.left() + i as f32 * 5.0, spark.bottom() - h),
+            vec2(3.0, h),
+        );
+        let base = if active { p.accent } else { p.border };
+        let color = if i + 1 == recent.len() && active {
+            base
+        } else {
+            with_alpha(base, 0.65)
+        };
+        painter.rect_filled(bar, CornerRadius::same(1), color);
+    }
+}
+
+/// Empty in-shell views for the sidebar entries the spike does not build.
+pub fn placeholder_view(app: &mut App, ui: &mut Ui, content_rect: Rect) {
+    let p = app.palette;
+    let reduced = app.reduced_motion;
+    let painter = ui.painter().clone();
+    let title = match app.nav {
+        Nav::Queues => "Queues",
+        Nav::Scheduled => "Scheduled",
+        Nav::History => "History",
+        Nav::Settings => "Settings",
+        Nav::Downloads => return,
+    };
+    let x = content_rect.left() + 22.0;
+    let y = content_rect.top() + 14.0;
+    paint::tracked(
+        &painter,
+        pos2(x, y),
+        Align2::LEFT_TOP,
+        title,
+        fonts::font(26.0, Weight::SemiBold),
+        p.text,
+        -0.52,
+    );
+    paint::text(
+        &painter,
+        pos2(x, y + 38.0),
+        Align2::LEFT_TOP,
+        "Not built in this prototype. The shell review covers the Downloads view,",
+        fonts::font(10.5, Weight::Regular),
+        p.text_muted,
+    );
+    paint::text(
+        &painter,
+        pos2(x, y + 54.0),
+        Align2::LEFT_TOP,
+        "the title bar, the sidebar, the details drawer and the status bar.",
+        fonts::font(10.5, Weight::Regular),
+        p.text_muted,
+    );
+    let btn = Rect::from_min_size(pos2(x, y + 84.0), vec2(150.0, 30.0));
+    let back = paint::pill(
+        ui,
+        Id::unique("placeholder-back"),
+        btn,
+        "Back to Downloads",
+        paint::PillKind::Primary,
+        &p,
+        reduced,
+    );
+    if back.clicked() {
+        app.nav = Nav::Downloads;
+    }
+}

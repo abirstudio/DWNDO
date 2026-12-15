@@ -1,0 +1,549 @@
+//! Application state, layout regions, keyboard handling, repaint policy and stats hooks.
+
+use std::fs::OpenOptions;
+use std::io::Write;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use egui::{
+    CursorIcon, Id, Key, Modifiers, Rect, ResizeDirection, Sense, ThemePreference, Ui,
+    ViewportCommand, pos2, vec2,
+};
+
+use crate::chrome;
+use crate::drawer;
+use crate::downloads;
+use crate::model::{Model, Status};
+use crate::theme::{self, Mode, Palette};
+use crate::win;
+
+pub const TITLE_H: f32 = 32.0;
+pub const SIDEBAR_W: f32 = 178.0;
+pub const STATUSBAR_H: f32 = 22.0;
+pub const DRAWER_H: f32 = 132.0;
+const NOTICE_TTL: Duration = Duration::from_secs(4);
+const STATS_EVERY: Duration = Duration::from_secs(2);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Nav {
+    Downloads,
+    Queues,
+    Scheduled,
+    History,
+    Settings,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Filter {
+    All,
+    Active,
+    Queued,
+    Done,
+}
+
+impl Filter {
+    fn matches(self, status: Status) -> bool {
+        match self {
+            Filter::All => true,
+            Filter::Active => matches!(status, Status::Downloading | Status::Paused),
+            Filter::Queued => status == Status::Queued,
+            Filter::Done => status == Status::Done,
+        }
+    }
+}
+
+struct Stats {
+    path: PathBuf,
+}
+
+pub struct App {
+    pub model: Model,
+    pub mode: Mode,
+    pub palette: Palette,
+    pub glass: bool,
+    pub reduced_motion: bool,
+    pub hwnd: Option<isize>,
+    pub nav: Nav,
+    pub filter: Filter,
+    pub search: String,
+    pub search_open: bool,
+    pub search_focus_pending: bool,
+    pub selected: Option<u32>,
+    pub drawer_last: Option<u32>,
+    pub notice: Option<(String, Instant)>,
+    started: Instant,
+    last_tick: Instant,
+    frames: u64,
+    stats: Option<Stats>,
+    stats_first: bool,
+    stats_last: Instant,
+    stats_last_frames: u64,
+    region: Option<(i32, i32, bool)>,
+}
+
+fn env_flag(name: &str) -> bool {
+    match std::env::var(name) {
+        Ok(v) => !v.is_empty() && v != "0",
+        Err(_) => false,
+    }
+}
+
+impl App {
+    pub fn new(
+        ctx: &egui::Context,
+        started: Instant,
+        mode: Mode,
+        glass: bool,
+        hwnd: Option<isize>,
+        reduced_motion: bool,
+    ) -> Self {
+        let palette = Palette::of(mode);
+        ctx.set_theme(match mode {
+            Mode::Dark => ThemePreference::Dark,
+            Mode::Light => ThemePreference::Light,
+        });
+        theme::apply_visuals(ctx, &palette);
+
+        let mut model = if env_flag("DWNDO_SPIKE_IDLE") {
+            Model::new_idle()
+        } else {
+            Model::new()
+        };
+        if env_flag("DWNDO_SPIKE_LONG") {
+            if let Some(first) = model.downloads.first_mut() {
+                first.name =
+                    "ubuntu-24.04.3-desktop-amd64-live-server-arm64-very-long-archive-name-2026.iso"
+                        .into();
+            }
+        }
+        let selected = if env_flag("DWNDO_SPIKE_NO_SELECT") {
+            None
+        } else {
+            Some(1)
+        };
+        let stats = std::env::var_os("DWNDO_SPIKE_STATS")
+            .filter(|v| !v.is_empty())
+            .map(|v| {
+                let path = PathBuf::from(v);
+                if let Some(parent) = path.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                Stats { path }
+            });
+
+        Self {
+            model,
+            mode,
+            palette,
+            glass,
+            reduced_motion,
+            hwnd,
+            nav: Nav::Downloads,
+            filter: Filter::All,
+            search: String::new(),
+            search_open: false,
+            search_focus_pending: false,
+            selected,
+            drawer_last: selected,
+            notice: None,
+            started,
+            last_tick: Instant::now(),
+            frames: 0,
+            stats,
+            stats_first: false,
+            stats_last: Instant::now(),
+            stats_last_frames: 0,
+            region: None,
+        }
+    }
+
+    pub fn search_id() -> Id {
+        Id::unique("search-field")
+    }
+
+    pub fn notify(&mut self, message: impl Into<String>) {
+        self.notice = Some((message.into(), Instant::now()));
+    }
+
+    pub fn toggle_mode(&mut self, ctx: &egui::Context) {
+        self.mode = match self.mode {
+            Mode::Dark => Mode::Light,
+            Mode::Light => Mode::Dark,
+        };
+        self.palette = Palette::of(self.mode);
+        ctx.set_theme(match self.mode {
+            Mode::Dark => ThemePreference::Dark,
+            Mode::Light => ThemePreference::Light,
+        });
+        theme::apply_visuals(ctx, &self.palette);
+        win::set_dark(self.hwnd, self.palette.is_dark());
+        ctx.request_repaint();
+        self.notify(format!(
+            "{} theme",
+            match self.mode {
+                Mode::Dark => "Dark",
+                Mode::Light => "Light",
+            }
+        ));
+    }
+
+    pub fn close_search(&mut self, ctx: &egui::Context) {
+        self.search_open = false;
+        self.search_focus_pending = false;
+        self.search.clear();
+        let id = Self::search_id();
+        if ctx.memory(|m| m.has_focus(id)) {
+            ctx.memory_mut(|m| m.surrender_focus(id));
+        }
+        ctx.memory_mut(|m| m.stop_text_input());
+    }
+
+    pub fn visible_ids(&self) -> Vec<u32> {
+        let query = self.search.trim().to_lowercase();
+        self.model
+            .downloads
+            .iter()
+            .filter(|d| self.filter.matches(d.status))
+            .filter(|d| {
+                query.is_empty()
+                    || d.name.to_lowercase().contains(&query)
+                    || d.host.to_lowercase().contains(&query)
+                    || d.url.to_lowercase().contains(&query)
+            })
+            .map(|d| d.id)
+            .collect()
+    }
+
+    pub fn select_next(&mut self, dir: i32) {
+        let ids = self.visible_ids();
+        if ids.is_empty() {
+            self.selected = None;
+            return;
+        }
+        let current = self
+            .selected
+            .and_then(|id| ids.iter().position(|&x| x == id));
+        let index = match current {
+            Some(i) => (i as i32 + dir).clamp(0, ids.len() as i32 - 1) as usize,
+            None if dir >= 0 => 0,
+            None => ids.len() - 1,
+        };
+        self.selected = Some(ids[index]);
+    }
+
+    pub fn drawer_reserved(&self) -> bool {
+        self.selected.is_some() || self.drawer_last.is_some()
+    }
+
+    fn toggle_selected(&mut self) {
+        if let Some(id) = self.selected {
+            match self.model.get(id).map(|d| d.status) {
+                Some(Status::Downloading | Status::Paused) => self.model.toggle_pause(id),
+                Some(Status::Queued) => self.model.start(id),
+                _ => {}
+            }
+        }
+    }
+
+    fn reset(&mut self) {
+        self.model = if env_flag("DWNDO_SPIKE_IDLE") {
+            Model::new_idle()
+        } else {
+            Model::new()
+        };
+        self.nav = Nav::Downloads;
+        self.filter = Filter::All;
+        self.search_open = false;
+        self.search_focus_pending = false;
+        self.search.clear();
+        self.notice = None;
+        let selected = if env_flag("DWNDO_SPIKE_NO_SELECT") {
+            None
+        } else {
+            Some(1)
+        };
+        self.selected = selected;
+        self.drawer_last = selected;
+        self.region = None;
+    }
+
+    fn shortcuts(&mut self, ctx: &egui::Context) {
+        if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::F)) {
+            if !self.search_open {
+                self.search.clear();
+            }
+            self.search_open = true;
+            self.search_focus_pending = true;
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+            if self.search_open {
+                self.close_search(ctx);
+            } else {
+                self.selected = None;
+            }
+        }
+
+        let typing = ctx.memory(|m| m.has_focus(Self::search_id()));
+        if typing {
+            return;
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::T)) {
+            self.toggle_mode(ctx);
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Space)) {
+            self.toggle_selected();
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowDown)) {
+            self.select_next(1);
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowUp)) {
+            self.select_next(-1);
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::R)) {
+            self.reset();
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Delete)) {
+            if let Some(id) = self.selected {
+                if self.model.remove(id) {
+                    self.selected = None;
+                    self.notify("Download removed · press R to reset the demo");
+                }
+            }
+        }
+    }
+
+    fn stats_tick(&mut self, active: bool) {
+        self.frames += 1;
+        if self.stats.is_none() {
+            return;
+        }
+        let mut line = None;
+        if !self.stats_first {
+            self.stats_first = true;
+            self.stats_last = Instant::now();
+            self.stats_last_frames = self.frames;
+            line = Some(format!(
+                "first_frame_ms={:.1} glass={} mode={}\n",
+                self.started.elapsed().as_secs_f64() * 1000.0,
+                u8::from(self.glass),
+                if self.palette.is_dark() { "dark" } else { "light" },
+            ));
+        } else if self.stats_last.elapsed() >= STATS_EVERY
+            && self.frames != self.stats_last_frames
+        {
+            self.stats_last = Instant::now();
+            self.stats_last_frames = self.frames;
+            line = Some(format!(
+                "t_ms={} frames={} active={}\n",
+                self.started.elapsed().as_millis(),
+                self.frames,
+                u8::from(active)
+            ));
+        }
+        if let Some(line) = line {
+            if let Some(stats) = &self.stats {
+                if let Ok(mut file) = OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(&stats.path)
+                {
+                    let _ = file.write_all(line.as_bytes());
+                }
+            }
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        // Everything is painted over this; with Mica the glass leaves show the backdrop.
+        [0.0, 0.0, 0.0, 0.0]
+    }
+
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        let now = Instant::now();
+        let dt = now.duration_since(self.last_tick).as_secs_f64();
+        self.last_tick = now;
+        // A drag or a long stall must not teleport the simulation forward by seconds.
+        self.model.advance(dt.min(0.5));
+
+        if let Some((_, at)) = &self.notice
+            && at.elapsed() >= NOTICE_TTL
+        {
+            self.notice = None;
+        }
+        self.shortcuts(&ctx);
+
+        let screen = ui.max_rect();
+        let width = screen.width();
+        let body_bottom = screen.bottom() - STATUSBAR_H;
+        let title_rect = Rect::from_min_size(screen.min, vec2(width, TITLE_H));
+        let sidebar_rect = Rect::from_min_max(
+            pos2(screen.left(), title_rect.bottom()),
+            pos2(screen.left() + SIDEBAR_W, body_bottom),
+        );
+        let content_rect = Rect::from_min_max(
+            pos2(screen.left() + SIDEBAR_W, title_rect.bottom()),
+            pos2(screen.right(), body_bottom),
+        );
+        let status_rect = Rect::from_min_max(pos2(screen.left(), body_bottom), screen.max);
+        let maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+
+        // Frameless + opaque swapchain means DWM will not round the client area, so cut the
+        // corners ourselves. Re-apply only when the physical size or maximized state changes.
+        let scale = ctx.pixels_per_point();
+        let w_px = (screen.width() * scale).round() as i32;
+        let h_px = (screen.height() * scale).round() as i32;
+        let region = (w_px, h_px, maximized);
+        if self.region != Some(region) {
+            self.region = Some(region);
+            win::set_round_region(self.hwnd, w_px, h_px, scale, maximized);
+        }
+
+        let p = self.palette;
+        let painter = ui.painter().clone();
+        if !self.glass {
+            painter.rect_filled(screen, 0.0, p.window);
+        }
+        let glass = p.glass_fill(self.glass);
+        painter.rect_filled(title_rect, 0.0, glass);
+        painter.rect_filled(sidebar_rect, 0.0, glass);
+        painter.rect_filled(status_rect, 0.0, glass);
+        painter.rect_filled(content_rect, 0.0, p.content);
+
+        let sep = if self.glass {
+            theme::with_alpha(p.border, 0.7)
+        } else {
+            p.border
+        };
+        painter.line_segment(
+            [
+                pos2(screen.left(), title_rect.bottom() - 0.5),
+                pos2(screen.right(), title_rect.bottom() - 0.5),
+            ],
+            egui::Stroke::new(1.0, sep),
+        );
+        painter.line_segment(
+            [
+                pos2(sidebar_rect.right() - 0.5, title_rect.bottom()),
+                pos2(sidebar_rect.right() - 0.5, body_bottom),
+            ],
+            egui::Stroke::new(1.0, sep),
+        );
+        painter.line_segment(
+            [
+                pos2(screen.left(), status_rect.top() + 0.5),
+                pos2(screen.right(), status_rect.top() + 0.5),
+            ],
+            egui::Stroke::new(1.0, sep),
+        );
+
+        chrome::title_bar(self, ui, title_rect);
+        chrome::sidebar(self, ui, sidebar_rect);
+        match self.nav {
+            Nav::Downloads => {
+                downloads::show(self, ui, content_rect);
+                drawer::show(self, ui, content_rect);
+            }
+            _ => chrome::placeholder_view(self, ui, content_rect),
+        }
+        chrome::status_bar(self, ui, status_rect);
+        resize_handles(ui, screen, maximized);
+
+        let active = self.model.any_active();
+        if active {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
+        if let Some((_, at)) = &self.notice {
+            let elapsed = at.elapsed();
+            if elapsed < NOTICE_TTL {
+                ctx.request_repaint_after(NOTICE_TTL - elapsed);
+            }
+        }
+        self.stats_tick(active);
+    }
+}
+
+fn resize_handles(ui: &mut Ui, screen: Rect, maximized: bool) {
+    if maximized {
+        return;
+    }
+    let ctx = ui.ctx().clone();
+    let b = 5.0;
+    let c = 10.0;
+    let top_end = screen.right() - 132.0;
+    let edges = [
+        (
+            "resize-n",
+            Rect::from_min_max(
+                pos2(screen.left() + c, screen.top()),
+                pos2(top_end, screen.top() + b),
+            ),
+            CursorIcon::ResizeNorth,
+            ResizeDirection::North,
+        ),
+        (
+            "resize-s",
+            Rect::from_min_max(
+                pos2(screen.left() + c, screen.bottom() - b),
+                pos2(screen.right() - c, screen.bottom()),
+            ),
+            CursorIcon::ResizeSouth,
+            ResizeDirection::South,
+        ),
+        (
+            "resize-w",
+            Rect::from_min_max(
+                pos2(screen.left(), screen.top() + c),
+                pos2(screen.left() + b, screen.bottom() - c),
+            ),
+            CursorIcon::ResizeWest,
+            ResizeDirection::West,
+        ),
+        (
+            "resize-e",
+            Rect::from_min_max(
+                pos2(screen.right() - b, screen.top() + TITLE_H),
+                pos2(screen.right(), screen.bottom() - c),
+            ),
+            CursorIcon::ResizeEast,
+            ResizeDirection::East,
+        ),
+    ];
+    let mut hits = Vec::with_capacity(7);
+    hits.extend(edges);
+    hits.push((
+        "resize-nw",
+        Rect::from_min_size(screen.min, vec2(c, c)),
+        CursorIcon::ResizeNorthWest,
+        ResizeDirection::NorthWest,
+    ));
+    hits.push((
+        "resize-sw",
+        Rect::from_min_max(
+            pos2(screen.left(), screen.bottom() - c),
+            pos2(screen.left() + c, screen.bottom()),
+        ),
+        CursorIcon::ResizeSouthWest,
+        ResizeDirection::SouthWest,
+    ));
+    hits.push((
+        "resize-se",
+        Rect::from_min_max(
+            pos2(screen.right() - c, screen.bottom() - c),
+            screen.max,
+        ),
+        CursorIcon::ResizeSouthEast,
+        ResizeDirection::SouthEast,
+    ));
+    for (name, rect, cursor, direction) in hits {
+        let resp = ui.interact(rect, Id::unique(name), Sense::click_and_drag());
+        if resp.hovered() {
+            ctx.set_cursor_icon(cursor);
+        }
+        if resp.is_pointer_button_down_on() && ctx.input(|i| i.pointer.any_pressed()) {
+            ctx.send_viewport_cmd(ViewportCommand::BeginResize(direction));
+        }
+    }
+}
