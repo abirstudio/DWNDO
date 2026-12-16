@@ -1,6 +1,6 @@
 //! Linux and macOS counterparts of what `win32` does through Windows (macOS's build experimental):
 //! starting with the session, the browsers' host registration, sounds, showing a file in its
-//! folder, and the torrent link handler. Each runs the system's own tool, so nothing here needs
+//! folder. Each runs the system's own tool, so nothing here needs
 //! a library; the exceptions are the desktop's dark mode on Linux (D-Bus through zbus, the
 //! settings daemon's XSETTINGS through x11rb) and the
 //! crash reports (at the end): signals and Mach exceptions through crash-handler, thread and
@@ -466,21 +466,6 @@ pub fn show_in_folder(path: &Path) {
             let _ = open::that_detached(dir);
         }
     });
-}
-
-/// Options → Downloads → open magnet links and .torrent files with DWNDO:
-/// Linux records it with xdg-mime for the desktop entry the packages install (turning it off
-/// leaves the choice to the desktop's settings). Not on macOS yet: it hands links to an app as
-/// open-URL events, which the app doesn't receive.
-pub fn set_torrent_handlers(on: bool) {
-    if on && !cfg!(target_os = "macos") {
-        spawn(Command::new("xdg-mime").args([
-            "default",
-            "dwndo.desktop",
-            "x-scheme-handler/magnet",
-            "application/x-bittorrent",
-        ]));
-    }
 }
 
 /// `win32::assistive_technology_listening`: Linux's AT-SPI adapter answers a screen reader with

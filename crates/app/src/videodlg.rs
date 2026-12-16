@@ -607,7 +607,7 @@ impl VideoDialog {
             .and(offer.as_ref())
             .map(|(_, _, msg)| *msg);
         if let Some(t) = installing {
-            crate::torrentdlg::spinner(ui, pos2(o.x + 18.0, line_y - 4.0), 6.0);
+            crate::winui::spinner(ui, pos2(o.x + 18.0, line_y - 4.0), 6.0);
             let msg = if t == Tool::YtDlp {
                 crate::i18n::t("Downloading and verifying yt-dlp...")
             } else {
@@ -615,7 +615,7 @@ impl VideoDialog {
             };
             text(&p, o.x + 31.0, line_y, msg, winui::TEXT());
         } else if self.lookup.is_some() {
-            crate::torrentdlg::spinner(ui, pos2(o.x + 18.0, line_y - 4.0), 6.0);
+            crate::winui::spinner(ui, pos2(o.x + 18.0, line_y - 4.0), 6.0);
             text(
                 &p,
                 o.x + 31.0,

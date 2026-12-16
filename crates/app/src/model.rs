@@ -366,9 +366,6 @@ pub struct Item {
     /// A video from a page, downloaded by yt-dlp (its `url` is the page).
     #[serde(default)]
     pub video: Option<VideoSpec>,
-    /// A torrent or magnet (M15): its `url` is a magnet link, `dest` its folder or one file.
-    #[serde(default)]
-    pub torrent: Option<crate::torrents::TorrentSpec>,
     /// An image gallery downloaded by gallery-dl (#58): its `url` is the gallery's page, `dest`
     /// the folder its files go into.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -399,9 +396,6 @@ pub struct Item {
     pub remote: Option<RemoteSpec>,
     #[serde(skip)]
     pub live: Option<Live>,
-    /// The session's temporary view while a torrent is being checked; never saved.
-    #[serde(skip)]
-    pub torrent_check: Option<(u64, u64)>,
     /// The engine's last view of this download (segments, connections).
     #[serde(skip)]
     pub snap: Option<mdm_engine::Snapshot>,
@@ -433,7 +427,7 @@ pub struct PackageTag {
 }
 
 /// What runs a download: the engine (a file), yt-dlp (a video from a page), gallery-dl (an
-/// image gallery, #58), or librqbit (a torrent).
+/// image gallery, #58), or a debrid account's remote download.
 pub enum Job {
     File(Download),
     Video {
@@ -444,7 +438,6 @@ pub enum Job {
         job: mdm_tools::gallery::GalleryJob,
         url: Url,
     },
-    Torrent(crate::torrents::Run),
     /// A torrent through a debrid account, then its files over HTTP (#44).
     Remote(mdm_debrid::torrents::RemoteTorrent),
 }
@@ -519,7 +512,6 @@ impl Job {
     pub fn snapshot(&self) -> mdm_engine::Snapshot {
         match self {
             Job::File(d) => d.snapshot(),
-            Job::Torrent(t) => t.snapshot(),
             Job::Remote(r) => r.snapshot(),
             Job::Video { job, url } => tool_snapshot(job.progress(), url),
             Job::Gallery { job, url } => tool_snapshot(job.progress(), url),
@@ -531,7 +523,6 @@ impl Job {
             Job::File(d) => d.cancel(),
             Job::Video { job, .. } => job.stop(),
             Job::Gallery { job, .. } => job.stop(),
-            Job::Torrent(t) => t.cancel(),
             Job::Remote(r) => r.cancel(),
         }
     }
@@ -541,7 +532,6 @@ impl Job {
     pub fn set_speed_limit(&self, rate: Option<u64>) {
         match self {
             Job::File(d) => d.set_speed_limit(rate),
-            Job::Torrent(t) => t.set_speed_limit(rate),
             Job::Remote(r) => r.set_speed_limit(rate),
             Job::Video { .. } | Job::Gallery { .. } => {}
         }
@@ -550,7 +540,6 @@ impl Job {
     pub fn speed_limit(&self) -> Option<u64> {
         match self {
             Job::File(d) => d.speed_limit(),
-            Job::Torrent(t) => t.speed_limit(),
             Job::Remote(_) | Job::Video { .. } | Job::Gallery { .. } => None,
         }
     }
@@ -692,7 +681,6 @@ impl Item {
             added: Some(now_stamp()),
             own_limit: None,
             video: None,
-            torrent: None,
             gallery: None,
             log: Vec::new(),
             name_from_url: false,
@@ -701,7 +689,6 @@ impl Item {
             direct: false,
             remote: None,
             live: None,
-            torrent_check: None,
             snap: None,
             login: None,
             context: Default::default(),
@@ -850,9 +837,6 @@ impl Item {
                 }
                 self.notices = notices;
                 self.live = None;
-                // The session's last check numbers belong to the run just ended (a finished
-                // torrent leaves the session): not left saying "Checking" until the next tick.
-                self.torrent_check = None;
                 true
             }
             None => false,
@@ -897,37 +881,9 @@ impl Item {
         ))
     }
 
-    /// "Checking 42%" while a torrent's files are read and checked (added over files already
-    /// there, Recheck): a running one from its live numbers (librqbit counts the bytes checked),
-    /// one not running from the session's (`torrent_check`, every 2 s). Whole percents: the
-    /// list's Status column is narrow.
-    pub fn torrent_checking(&self) -> Option<String> {
-        self.torrent.as_ref()?;
-        let (checked, total) = match (&self.live, &self.snap) {
-            (Some(_), Some(s)) if s.state == State::Verifying => {
-                (s.downloaded, s.size.unwrap_or(0))
-            }
-            (Some(_), _) => return None,
-            (None, _) => self.torrent_check?,
-        };
-        let ratio = if total > 0 {
-            checked as f64 / total as f64
-        } else {
-            0.0
-        };
-        Some(crate::i18n::fmt(
-            // i18n: a torrent's status while its files are read and checked; {percent} is how much is checked, e.g. "42%"
-            crate::i18n::t("Checking {percent}"),
-            &[("percent", &crate::i18n::percent(ratio.min(1.0), 0))],
-        ))
-    }
-
     pub fn status_text(&self) -> String {
         if let Some(at) = self.at_service() {
             return at;
-        }
-        if let Some(checking) = self.torrent_checking() {
-            return checking;
         }
         if self
             .snap

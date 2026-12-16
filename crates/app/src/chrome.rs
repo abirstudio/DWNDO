@@ -1435,8 +1435,7 @@ pub fn toolbar(
     p.rect_filled(band, 0.0, WINDOW_BG());
     let mut x = o.x;
     let mut event = None;
-    let is_dropdown =
-        |icon: &Icon| matches!(icon, Icon::StartQueue | Icon::StopQueue | Icon::AddTorrent);
+    let is_dropdown = |icon: &Icon| matches!(icon, Icon::StartQueue | Icon::StopQueue);
     // A toolbar wider than the window (long translations): the longest labels give way first,
     // cut with "..." and whole on hover, so every button stays on screen.
     let natural: Vec<(f32, f32)> = buttons

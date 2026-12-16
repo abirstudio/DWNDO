@@ -54,9 +54,6 @@ mod store;
 mod theme;
 mod themefile;
 mod themeicons;
-mod torrentdlg;
-mod torrentfiles;
-mod torrents;
 mod transfer;
 mod tray;
 #[cfg(unix)]

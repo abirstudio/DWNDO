@@ -138,25 +138,7 @@ enum Cmd {
     Batch(bool),
     /// Tasks → Download video from a page… (yt-dlp, M9).
     VideoPage,
-    /// Add torrent → Add magnet link… (M15): the Add torrent dialog, empty or with the
-    /// clipboard's magnet.
-    AddMagnet,
-    /// Add torrent → Open torrent file…: pick a .torrent, then the Add torrent dialog.
-    OpenTorrentFile,
-    /// Add torrent → Torrent settings… (sharing after finishing, Windows associations).
-    TorrentSettings,
-    /// Right-click → Torrent (#39): read every piece again; ask the trackers again; add
-    /// trackers (a window); copy its magnet link.
-    TorrentRecheck,
-    TorrentReannounce,
-    /// Right-click → Torrent → Download in order, and its first and last pieces first (#39).
-    TorrentInOrder,
-    TorrentEndsFirst,
-    TorrentAddTrackers,
-    TorrentFiles,
-    TorrentCopyMagnet,
-    /// Tasks → RSS feeds… (also the Add Torrent button's arrow), #39: true opens it on its
-    /// Download rules tab.
+    /// Tasks → RSS feeds…, #39: true opens it on its Download rules tab.
     RssFeeds(bool),
     /// Right-click → Refresh download address: open the source page, edit the address.
     RefreshAddress,
@@ -182,16 +164,9 @@ enum Cmd {
     None,
 }
 
-/// What an RSS fetch or look-up sends back to the app (`App::rss_tick`).
+/// What an RSS fetch sends back to the app (`App::rss_tick`).
 enum RssEvent {
     Fetched(u64, Result<crate::rss::Parsed, String>),
-    /// An article a rule took, looked up: what its torrent holds.
-    Looked {
-        rule: u64,
-        feed: u64,
-        title: String,
-        res: Result<mdm_torrent::Meta, String>,
-    },
 }
 
 /// A download's standing (a gone one counts as complete: nothing to start).
@@ -341,8 +316,6 @@ enum Popup {
     Item(Option<u64>),
     /// The Start Queue (true) / Stop Queue drop-down arrows.
     QueueDrop(bool),
-    /// The Add Torrent button's drop-down arrow.
-    TorrentDrop,
     /// Right-click on the drop target.
     DropTarget,
     /// Categories right-click: the node's view (None: the "Queues" root).
@@ -507,47 +480,14 @@ pub struct App {
     video_dlg: Option<crate::videodlg::VideoDialog>,
     /// Download a gallery (#58).
     gallery_dlg: Option<crate::gallerydlg::GalleryDialog>,
-    torrent_dlg: Option<crate::torrentdlg::TorrentDialog>,
-    torrent_settings: Option<crate::torrentdlg::TorrentSettings>,
-    /// Right-click → Torrent → Add trackers… (#39).
-    add_trackers: Option<crate::torrentdlg::AddTrackers>,
-    torrent_files: Option<crate::torrentfiles::TorrentFiles>,
     /// RSS feeds and their download rules (#39, rss.rs), kept in rss.json; the window; the
-    /// feeds being fetched; what the fetches and look-ups sent back (`rss_tick`).
+    /// feeds being fetched; what the fetches sent back (`rss_tick`).
     rss: crate::rss::Store,
     rss_dlg: Option<crate::rssdlg::RssWindow>,
     rss_busy: std::collections::HashSet<u64>,
     rss_events: std::sync::Arc<std::sync::Mutex<Vec<RssEvent>>>,
-    /// Torrents whose list numbers wait for the session after an action (Recheck, files
-    /// chosen; `torrent_resync`), by info hash: true when what the check found goes in the
-    /// event log.
-    torrent_resync: HashMap<String, bool>,
-    /// Since when no torrent has needed the torrent engine (`torrent_tick`).
-    torrent_idle_since: Option<Instant>,
-    /// What each torrent sent, run after run (`torrent_accounts`), when last counted (whole
-    /// seconds), and when its totals last made the list be saved.
-    accountant: crate::torrents::Accountant,
-    account_at: Instant,
-    account_saved: Instant,
-    /// Each running torrent's bytes from peers as last seen (by item id), and the torrents'
-    /// smoothed speed with when it was measured (`torrent_speed`, for the global cap).
-    torrent_fetched: HashMap<u64, u64>,
-    torrent_speed: (f64, Instant),
-    /// The torrents' share of the global cap as last set, and when (`apply_global_limit`).
-    torrent_cap: (Option<u64>, Instant),
-    /// File downloads' smoothed speed, when measured, and the global limiter's byte count
-    /// then (`file_speed`).
-    file_speed: (f64, Instant, u64),
-    /// A blocklist is being fetched (torrents::refresh_blocklist).
-    blocklist_busy: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    /// Startup work for torrents done (associations refreshed, sharing resumed).
-    torrents_started: bool,
-    /// The torrent session, started on first use (D-014).
-    torrent_host: crate::torrents::Host,
     /// The remote control (#141): paired phones and computers on the local network.
     pub remote: Option<mdm_remote::Remote>,
-    /// Torrents a paired device sent, their files being looked up (`remote::poll_torrents`).
-    pub remote_torrents: Vec<crate::remote::Lookup>,
     /// Free space where downloads go, and when it was last looked up (`free_space`).
     free_space: std::sync::Arc<std::sync::Mutex<(Option<Instant>, Option<u64>)>>,
     /// Options → Proxy / Socks → Network adapter (#35): the watch, the route seen last frame, and
@@ -874,19 +814,8 @@ fn sort_key(it: &Item, col: usize, queued: bool) -> (f64, String) {
         ),
         // Added: the order of addition itself (ids only grow), exact even without a time.
         list::ADDED => (it.id as f64, String::new()),
-        list::SOURCE => (f64::from(u8::from(it.torrent.is_some())), String::new()),
-        // A torrent's peers, and its share ratio (not the text: "10" would come before "9").
-        // Anything but a torrent, and a torrent that has taken nothing, sort as zero.
-        list::PEERS => (
-            it.torrent.as_ref().map_or(0.0, |t| t.peers as f64),
-            String::new(),
-        ),
-        list::RATIO => (
-            it.torrent.as_ref().map_or(0.0, |t| {
-                crate::torrents::share_ratio(t.uploaded, it.downloaded)
-            }),
-            String::new(),
-        ),
+        list::SOURCE => (f64::from(u8::from(it.remote.is_some())), String::new()),
+        list::PEERS | list::RATIO => (0.0, String::new()),
         _ => (0.0, it.description.to_lowercase()),
     }
 }
@@ -1001,12 +930,7 @@ impl App {
         }
         let (next_id, mut items) = (loaded.next_id, loaded.items);
         settings.publish_categories();
-        // D-021: torrents are a category of their own (lists from before had them by file
-        // type); their files stay where they are.
         for i in &mut items {
-            if i.torrent.is_some() {
-                i.category = Category::Torrents;
-            }
             // A user's category that is gone: General.
             if let Category::Custom(id) = i.category
                 && crate::model::custom(id).is_none()
@@ -1095,30 +1019,13 @@ impl App {
             batch: None,
             video_dlg: None,
             gallery_dlg: None,
-            torrent_dlg: None,
-            torrent_settings: None,
-            add_trackers: None,
-            torrent_files: None,
             rss: crate::rss::Store::path()
                 .map(|p| crate::rss::Store::load(&p))
                 .unwrap_or_default(),
             rss_dlg: None,
             rss_busy: Default::default(),
             rss_events: Default::default(),
-            torrent_resync: HashMap::new(),
-            torrent_idle_since: None,
-            accountant: Default::default(),
-            account_at: Instant::now(),
-            account_saved: Instant::now(),
-            torrent_fetched: HashMap::new(),
-            torrent_speed: (0.0, Instant::now()),
-            torrent_cap: (None, Instant::now()),
-            file_speed: (0.0, Instant::now(), 0),
-            blocklist_busy: Default::default(),
-            torrents_started: false,
-            torrent_host: crate::torrents::Host::new(),
             remote,
-            remote_torrents: Vec::new(),
             free_space: Default::default(),
             netwatch: Default::default(),
             debrid: Default::default(),
@@ -1395,21 +1302,15 @@ impl App {
                 it.error.clone().unwrap_or_else(|| it.description.clone()),
                 it.added.as_deref().map_or(String::new(), model::date_text),
                 // A torrent through a debrid account is a torrent too (#44).
-                if it.torrent.is_some() || it.remote.is_some() {
+                if it.remote.is_some() {
                     // i18n: where a download comes from: BitTorrent (shown on a small colored label)
                     "Torrent".into()
                 } else {
                     // i18n: where a download comes from: a web or FTP server (shown on a small colored label)
                     "Web".into()
                 },
-                // A torrent's own numbers (#357): the peers it has, and what it gave back
-                // against what it took (as the progress window's General tab works it out).
-                it.torrent
-                    .as_ref()
-                    .map_or(String::new(), |t| crate::i18n::integer(t.peers as u64)),
-                it.torrent.as_ref().map_or(String::new(), |t| {
-                    crate::torrents::share_ratio_text(t.uploaded, it.downloaded)
-                }),
+                String::new(),
+                String::new(),
             ],
         }
     }
@@ -1748,8 +1649,8 @@ impl App {
         let route = self.netwatch.route(&self.settings.net_adapter, ctx);
         crate::settings::share_route(route.clone());
         if route != self.route {
-            let before = std::mem::replace(&mut self.route, route.clone());
-            self.route_changed(&before);
+            self.route = route;
+            self.route_changed();
         }
         if matches!(self.route, mdm_engine::Route::Down { .. }) || self.adapter_paused.is_empty() {
             return;
@@ -1768,7 +1669,7 @@ impl App {
         }
     }
 
-    fn route_changed(&mut self, before: &mdm_engine::Route) {
+    fn route_changed(&mut self) {
         let note = match &self.route {
             mdm_engine::Route::Down { label } => crate::i18n::fmt(
                 // i18n: event log entry: the download stopped because the chosen network adapter (a VPN's, usually) went away; {adapter} its name
@@ -1791,181 +1692,7 @@ impl App {
                 self.adapter_paused.push(id);
             }
         }
-        // The torrent session's sockets were bound as things were.
-        if !before.is_any() || !self.route.is_any() {
-            self.torrent_host.stop_now(&self.rt);
-        }
         self.dirty = true;
-    }
-
-    /// Every 2 s (#40): Torrent settings for the next torrent session, and the running one stopped
-    /// once no torrent has needed it for a minute (none running or sharing, no Add torrent open),
-    /// when Torrent settings say so or their network settings changed.
-    /// What each torrent sent and how long it shared, added to its `TorrentSpec` (librqbit
-    /// counts only the current run); and the own upload limit of those sharing without a `Run`
-    /// (a `Run` sets its own). Saved with the list at most every 10 s.
-    fn torrent_accounts(&mut self) {
-        let now = Instant::now();
-        let dt = now.duration_since(self.account_at).as_secs();
-        // Whole seconds only: the rest carries to the next tick.
-        if dt > 0 {
-            self.account_at += Duration::from_secs(dt);
-        }
-        let Some(t) = self.torrent_host.get() else {
-            // No session: no check is running, whatever the last numbers said.
-            self.torrent_resync.clear();
-            for i in self.items.iter_mut() {
-                i.torrent_check = None;
-            }
-            crate::torrents::clear_peers(self.items.iter_mut().filter_map(|i| i.torrent.as_mut()));
-            return;
-        };
-        let limits = self.settings.sharing_limits();
-        let mut changed = false;
-        let mut hashes = std::collections::HashSet::new();
-        for i in self.items.iter_mut() {
-            let Some(spec) = i.torrent.as_mut() else {
-                continue;
-            };
-            hashes.insert(spec.hash.clone());
-            let Ok(st) = t.stats(&spec.hash) else {
-                // Out of the session (released when it finished): no check is running.
-                i.torrent_check = None;
-                spec.peers = 0;
-                continue;
-            };
-            // Keep the session's in-memory checking progress visible for stopped/complete
-            // torrents too; normal download progress is restored when initialization ends.
-            i.torrent_check = (st.phase == mdm_torrent::Phase::Checking)
-                .then_some((st.checked.unwrap_or(st.done), st.total));
-            let sent = self.accountant.sent(&spec.hash, st.uploaded);
-            if sent > 0 {
-                spec.uploaded += sent;
-                changed = true;
-            }
-            // The peers it has now, for the list's "Peers" column (#357). Not a reason to save:
-            // it changes as peers come and go, and the next tick brings the list up to date.
-            spec.peers = st.peers_live;
-            if st.phase == mdm_torrent::Phase::Finished && dt > 0 {
-                spec.seeded_secs += dt;
-                changed = true;
-            }
-            // Torrent settings' seeding limits: a finished torrent over one stops being shared
-            // (paused; it stays so after a restart, `complete_torrents`), with or without a Run.
-            let mut stopped = None;
-            if st.phase == mdm_torrent::Phase::Finished
-                && let Some(why) = crate::torrents::sharing_limit_reached(spec, st.done, limits)
-            {
-                let (t2, hash) = (t.clone(), spec.hash.clone());
-                self.rt.spawn(async move {
-                    let _ = t2.remove(&hash, false).await;
-                });
-                stopped = Some(why);
-                changed = true;
-            }
-            let (hash, up) = (spec.hash.clone(), spec.upload_limit);
-            let stop_after_recheck = !self.settings.torrent_keep_sharing
-                || crate::torrents::sharing_limit_reached(spec, st.done, limits).is_some();
-            if i.live.is_none() {
-                let _ = t.set_torrent_limits(&hash, None, up);
-            }
-            if let Some(why) = stopped {
-                i.note(sharing_stopped_note(why));
-            }
-            // After a Recheck or a change of files (`torrent_outcomes`), once the session has
-            // checked it: the list's numbers are the session's. One not running in the list
-            // takes its standing from them; one no longer complete is held paused (shared, it
-            // would fetch what is missing out of sight).
-            if st.phase != mdm_torrent::Phase::Checking
-                && !self.torrent_host.busy(&hash)
-                && let Some(report) = self.torrent_resync.remove(&hash)
-            {
-                if report {
-                    i.note(crate::i18n::fmt(
-                        // i18n: event log entry after Recheck: {have} and {total} are sizes ("1.2 GB of 4 GB there")
-                        crate::i18n::t("Checked: {have} of {total} there"),
-                        &[
-                            ("have", &model::size(st.done)),
-                            ("total", &model::size(st.total)),
-                        ],
-                    ));
-                }
-                if i.live.is_none() {
-                    i.downloaded = st.done;
-                    i.size = Some(st.total);
-                    let whole = st.total > 0 && st.done >= st.total;
-                    if whole {
-                        i.status = Status::Complete;
-                        if report && i.live.is_none() && stop_after_recheck {
-                            let t2 = t.clone();
-                            self.rt.spawn(async move {
-                                let _ = t2.remove(&hash, false).await;
-                            });
-                        }
-                    } else if i.status == Status::Complete {
-                        i.status = Status::Stopped;
-                        let t2 = t.clone();
-                        self.rt.spawn(async move {
-                            let _ = t2.pause(&hash).await;
-                        });
-                    }
-                }
-                self.dirty = true;
-            }
-        }
-        self.accountant.keep(&hashes);
-        if changed && self.account_saved.elapsed() >= Duration::from_secs(10) {
-            self.account_saved = now;
-            self.dirty = true;
-        }
-    }
-
-    fn torrent_tick(&mut self) {
-        let cfg = crate::torrents::state_dir().and_then(|d| self.settings.torrent_config(d));
-        self.torrent_host.set_config(cfg);
-        self.torrent_host
-            .set_upload(self.settings.torrent_upload_limit());
-        self.torrent_outcomes();
-        self.torrent_accounts();
-        self.rss_tick();
-        if !self.settings.torrent_blocklist.trim().is_empty() {
-            crate::torrents::refresh_blocklist(
-                &self.rt,
-                &self.settings.torrent_blocklist,
-                &self.blocklist_busy,
-            );
-        }
-        let sharing = self.settings.torrent_keep_sharing
-            && self
-                .items
-                .iter()
-                .any(|i| i.torrent.is_some() && i.status == Status::Complete);
-        // A torrent being checked (a Recheck of one that isn't running, its action still going,
-        // or its result not read yet) needs the session too: stopped as idle after a minute,
-        // the check died where it was and the list said "Checking 17%" for good.
-        let checking = !self.torrent_resync.is_empty()
-            || self.items.iter().any(|i| {
-                i.torrent_check.is_some()
-                    || i.torrent
-                        .as_ref()
-                        .is_some_and(|t| self.torrent_host.busy(&t.hash))
-            });
-        let busy = sharing
-            || checking
-            || self.torrent_dlg.is_some()
-            || self
-                .items
-                .iter()
-                .any(|i| i.torrent.is_some() && i.live.is_some());
-        if busy {
-            self.torrent_idle_since = None;
-            return;
-        }
-        let since = *self.torrent_idle_since.get_or_insert_with(Instant::now);
-        if since.elapsed() >= Duration::from_secs(60) {
-            self.torrent_host
-                .stop_if_idle(&self.rt, true, self.settings.torrent_stop_idle);
-        }
     }
 
     /// `/show <window>` (mdm_ipc::Command::show): open one of the windows by name, as its menu
@@ -2016,27 +1743,8 @@ impl App {
             #[cfg(gpu)]
             "renderer-lost" if crate::offscreen() => crate::renderer::test_device_lost(),
             "helpers" => self.helpers = Some(crate::helpers::Helpers::new()),
-            "torrent-settings" => self.run(Cmd::TorrentSettings, None, ctx),
-            // The first download's: Add trackers (a torrent), its right-click menu.
-            "add-trackers" if first.is_some() => self.run(Cmd::TorrentAddTrackers, first, ctx),
             // rss:rules opens it on its Download rules tab.
             "rss" => self.run(Cmd::RssFeeds(tab == "rules"), None, ctx),
-            // menu:torrent opens it with its Torrent submenu open. A number (menu:3) is the
-            // menu bar's, below, with downloads in the list or not.
-            "menu" if first.is_some() && !tab.starts_with(|c: char| c.is_ascii_digit()) => {
-                if let Some(id) = first {
-                    self.selection.set(id);
-                }
-                self.open_popup(Popup::Item(first), Pos2::new(240.0, 150.0));
-                let sub = self
-                    .item_entries(first)
-                    .iter()
-                    .position(|e| matches!(e, MenuEntry::Sub("Torrent", ..)));
-                if let (Some(i), "torrent") = (sub, tab) {
-                    let id = format!("popup-{}", self.popup_serial);
-                    chrome::open_sub_at(ctx, &id, i);
-                }
-            }
             // category:Music / category-delete:Music — the Categories right-click menu's
             // Properties and Delete for a category by name (#93; the docs' shots and checks);
             // category-remove:Music opens Delete with "Remove its downloads" chosen.
@@ -2138,7 +1846,7 @@ impl App {
                     self.progress
                         .push(Progress::new(id, self.settings.show_complete));
                 }
-                // progress:peers and so on: a torrent's details tab (the docs' screenshots).
+                // progress:limit and so on: a tab of the progress window (the docs' screenshots).
                 if let Some(id) = last
                     && let Some(p) = self.progress.iter_mut().find(|p| p.id == id)
                 {
@@ -2251,8 +1959,8 @@ impl App {
             self.run(Cmd::Exit, None, ctx);
             return;
         }
-        // Without a window (#157): an address, magnet or .torrent is added as a paired device's
-        // is (no Download File Info, no Add torrent); nothing else opens anything.
+        // Without a window (#157): an address is added as a paired device's is (no Download
+        // File Info); nothing else opens anything.
         if self.headless {
             if cmd.start_queue {
                 self.start_queue(0);
@@ -2329,18 +2037,6 @@ impl App {
         if cmd.start_queue {
             self.start_queue(0);
         }
-        // A magnet link or a .torrent file (browser, command line, file association): Add
-        // torrent shows what it holds.
-        if let Some(m) = cmd.url.as_deref().filter(|u| {
-            mdm_torrent::Source::magnet(u).is_some()
-                || (u.to_ascii_lowercase().ends_with(".torrent")
-                    && std::path::Path::new(u.trim_matches('"')).is_file())
-        }) {
-            let m = m.trim().to_owned();
-            self.show_window(ctx);
-            self.open_torrent_dialog(Some(m), ctx);
-            return;
-        }
         let url = cmd
             .url
             .as_deref()
@@ -2353,26 +2049,6 @@ impl App {
             }
             return;
         };
-        // A .torrent on the web (#39; the browser's download of one): Add torrent fetches it with
-        // the browser's request (its cookies) and shows what it holds. Silent (`/n`, a script's
-        // command line) asks nothing: the .torrent itself is downloaded, as any file.
-        let final_url = cmd
-            .final_url
-            .as_deref()
-            .and_then(|u| url::Url::parse(u).ok());
-        let torrent = |u: &url::Url| {
-            crate::torrents::is_torrent_url(u, cmd.name.as_deref(), cmd.mime.as_deref())
-        };
-        if !cmd.silent && (torrent(&url) || final_url.as_ref().is_some_and(torrent)) {
-            let parts = self.request_parts(&url, None, &cmd, crate::debrid::browser_started(&cmd));
-            self.show_window(ctx);
-            self.open_torrent_dialog_with(
-                Some(url.to_string()),
-                Some(crate::torrents::Remote { url, parts }),
-                ctx,
-            );
-            return;
-        }
         if !self.duplicate_gate(&url, || Pending::Command(Box::new(cmd.clone()))) {
             return;
         }
@@ -2537,10 +2213,6 @@ impl App {
             self.dirty = true;
             return;
         }
-        if self.item(id).is_some_and(|i| i.torrent.is_some()) {
-            self.start_torrent(id, show);
-            return;
-        }
         // A torrent through a debrid account (#44).
         if self.item(id).is_some_and(|i| i.remote.is_some()) {
             self.start_remote(id, show);
@@ -2686,12 +2358,10 @@ impl App {
     }
 
     /// Take a download off the list (not while it runs); with `files`, its file goes from disk
-    /// too: a finished file, or the data so far (a torrent's files when its session runs).
+    /// too: a finished file, or the data so far.
     fn remove_download(&mut self, id: u64, files: bool) {
         if self.item(id).is_some_and(|i| i.live.is_none()) {
-            if let Some(spec) = self.item(id).and_then(|i| i.torrent.clone()) {
-                self.torrent_host.forget(&self.rt, &spec.hash, files);
-            } else if files
+            if files
                 && let Some(i) = self.items.iter().find(|i| i.id == id)
                 // A gallery's folder stays (it may hold other files; #58).
                 && i.gallery.is_none()
@@ -2767,11 +2437,6 @@ impl App {
 
     /// The global cap's rate now: on, and (if asked) only while the user is active (input in
     /// the last minute).
-    ///
-    /// Torrents share it with file downloads (D-012, "one limit for all downloads together"),
-    /// evenly: each side may take half of it, and more when the other uses less (`share`).
-    /// Both sides' speeds are measured each frame: the torrents' as the torrent session's
-    /// download limit, file downloads' as the global limiter they wait on.
     fn apply_global_limit(&mut self) {
         let s = &self.settings;
         #[cfg(windows)]
@@ -2780,88 +2445,9 @@ impl App {
         let active = true;
         let rate = (s.global_limit_on && (!s.global_only_active || active))
             .then(|| s.global_limit_kb.max(1) * 1024);
-        let torrents = self.torrent_speed();
-        let files = self.file_speed();
-        // The torrents' limit moves in eighths of the cap, at most every 3 s: librqbit starts
-        // each new limit with a second's burst, so following the other side's speed closely
-        // let torrents run far past their share (measured: 773 KB/s for a 400 KB/s half).
-        let want = rate.map(|cap| {
-            let step = (cap / 8).max(1);
-            (share(cap, files) / step * step).max(1024)
-        });
-        let (had, when) = self.torrent_cap;
-        // Down at once (the other side has started: give way now), up only 3 s after the last
-        // change.
-        let moved = match (had, want) {
-            (Some(a), Some(b)) => b < a || (b > a && when.elapsed() >= Duration::from_secs(3)),
-            (a, b) => a != b,
-        };
-        if moved {
-            self.torrent_cap = (want, Instant::now());
+        if self.global.get() != rate {
+            self.global.set(rate);
         }
-        self.torrent_host.set_cap(self.torrent_cap.0);
-        let for_files = rate.map(|cap| share(cap, torrents));
-        if self.global.get() != for_files {
-            self.global.set(for_files);
-        }
-    }
-
-    /// File downloads' speed together, bytes/s, smoothed over about two seconds: the bytes that
-    /// went through the global limiter, which every file download waits on. (Their progress
-    /// rates read high and low by a quarter, which tipped the split.)
-    fn file_speed(&mut self) -> f64 {
-        let now = Instant::now();
-        let taken = self.global.taken();
-        let (speed, at, before) = self.file_speed;
-        let dt = now.duration_since(at).as_secs_f64();
-        if dt <= 0.0 {
-            return speed;
-        }
-        let new = taken.saturating_sub(before) as f64;
-        let k = 1.0 - (-dt / 2.0).exp();
-        let mut speed = speed + (new / dt - speed) * k;
-        // None running: 0 at once, so the torrents take the whole cap back in one step.
-        if !self
-            .items
-            .iter()
-            .any(|i| matches!(i.live.as_ref().map(|l| &l.dl), Some(model::Job::File(_))))
-        {
-            speed = 0.0;
-        }
-        self.file_speed = (speed, now, taken);
-        speed
-    }
-
-    /// The torrents' download speed together, bytes/s, smoothed over about two seconds (from
-    /// the bytes librqbit says each fetched; it counts from 0 again each time a torrent
-    /// resumes, so a smaller count is all new).
-    fn torrent_speed(&mut self) -> f64 {
-        let now = Instant::now();
-        let mut seen = HashMap::new();
-        let mut new = 0u64;
-        for i in &self.items {
-            let Some(model::Job::Torrent(run)) = i.live.as_ref().map(|l| &l.dl) else {
-                continue;
-            };
-            let Some(fetched) = run.fetched() else {
-                continue;
-            };
-            if let Some(&before) = self.torrent_fetched.get(&i.id) {
-                new += fetched.checked_sub(before).unwrap_or(fetched);
-            }
-            seen.insert(i.id, fetched);
-        }
-        self.torrent_fetched = seen;
-        let dt = now.duration_since(self.torrent_speed.1).as_secs_f64();
-        self.torrent_speed.1 = now;
-        if dt > 0.0 {
-            let k = 1.0 - (-dt / 2.0).exp();
-            self.torrent_speed.0 += (new as f64 / dt - self.torrent_speed.0) * k;
-        }
-        if self.torrent_fetched.is_empty() {
-            self.torrent_speed.0 = 0.0;
-        }
-        self.torrent_speed.0
     }
 
     /// Progress of all running downloads together (bytes done / bytes in all), None when
@@ -3610,149 +3196,6 @@ impl App {
         }
     }
 
-    /// The info hashes of every torrent in the list (also used to prevent duplicate adds).
-    fn torrent_hashes(&self) -> std::collections::HashSet<String> {
-        self.items
-            .iter()
-            .filter_map(|i| i.torrent.as_ref().map(|t| t.hash.clone()))
-            .collect()
-    }
-
-    /// The hashes librqbit should keep or restore in its session.
-    fn session_hashes(&self) -> std::collections::HashSet<String> {
-        let limits = self.settings.sharing_limits();
-        self.items
-            .iter()
-            .filter(|i| {
-                i.status != Status::Complete
-                    || (self.settings.torrent_keep_sharing
-                        && i.torrent.as_ref().is_some_and(|spec| {
-                            crate::torrents::sharing_limit_reached(spec, i.downloaded, limits)
-                                .is_none()
-                        }))
-            })
-            .filter_map(|i| i.torrent.as_ref().map(|t| t.hash.clone()))
-            .collect()
-    }
-
-    /// The list's finished torrents (what "keep sharing" shares).
-    /// The finished torrents to share (Torrent settings' "Keep sharing"): those that haven't
-    /// reached a seeding limit.
-    fn complete_torrents(&self) -> Vec<String> {
-        let limits = self.settings.sharing_limits();
-        self.items
-            .iter()
-            .filter(|i| i.status == Status::Complete)
-            .filter_map(|i| i.torrent.as_ref().map(|t| (t, i.downloaded)))
-            .filter(|(t, done)| crate::torrents::sharing_limit_reached(t, *done, limits).is_none())
-            .map(|(t, _)| t.hash.clone())
-            .collect()
-    }
-
-    fn open_torrent_dialog(&mut self, source: Option<String>, ctx: &egui::Context) {
-        self.open_torrent_dialog_with(source, None, ctx);
-    }
-
-    /// Add torrent for a .torrent on the web (#39): fetched with `remote`'s request. A magnet
-    /// link goes straight to the debrid account when torrents go through it (#44): Add torrent
-    /// would ask peers for what it holds.
-    fn open_torrent_dialog_with(
-        &mut self,
-        source: Option<String>,
-        remote: Option<crate::torrents::Remote>,
-        ctx: &egui::Context,
-    ) {
-        if remote.is_none()
-            && self.torrent_account().is_some()
-            && let Some(magnet) = source
-                .as_deref()
-                .and_then(mdm_torrent::Source::magnet)
-                .and_then(|s| match s {
-                    mdm_torrent::Source::Magnet(m) => url::Url::parse(&m).ok(),
-                    mdm_torrent::Source::File(_) => None,
-                })
-        {
-            let dir = self
-                .settings
-                .category_dir(Category::Torrents, &self.downloads);
-            self.add_remote_torrent(magnet, dir, Category::Torrents, true);
-            self.show_window(ctx);
-            return;
-        }
-        if self.torrent_dlg.is_some() {
-            return;
-        }
-        self.torrent_dlg = Some(crate::torrentdlg::TorrentDialog::new(
-            source,
-            remote,
-            self.torrent_host.clone(),
-            self.session_hashes(),
-            self.downloads.clone(),
-            self.settings.category_dirs.clone(),
-            &self.rt,
-            ctx,
-        ));
-    }
-
-    /// The debrid account torrents go to (#44): Options → Accounts' "Torrents and magnet links
-    /// through the first account", with an account there.
-    fn torrent_account(&self) -> Option<(u64, mdm_debrid::ServiceKind)> {
-        (self.settings.debrid_on && self.settings.debrid_torrents)
-            .then(|| self.debrid.torrent_account())
-            .flatten()
-    }
-
-    /// A torrent through the debrid account (#44): a row whose files come over HTTP once the
-    /// service has them, into `dir` (a torrent of several files in a folder of its own there).
-    fn add_remote_torrent(
-        &mut self,
-        magnet: url::Url,
-        dir: PathBuf,
-        category: Category,
-        start_now: bool,
-    ) {
-        let Some((account, service)) = self.torrent_account() else {
-            return;
-        };
-        let name = magnet
-            .query_pairs()
-            .find(|(k, _)| k == "dn")
-            .map(|(_, v)| mdm_engine::naming::sanitize(&v))
-            .filter(|n| !n.is_empty())
-            .unwrap_or_else(|| "torrent".to_owned());
-        let id = self.push_item(
-            magnet,
-            dir.join(&name),
-            category,
-            String::new(),
-            None,
-            None,
-            Default::default(),
-            crate::i18n::mark("from a magnet link"),
-        );
-        if let Some(item) = self.item(id) {
-            item.note(crate::i18n::fmt(
-                // i18n: event log: a torrent goes through the user's debrid account, not to peers; {service} its name ("Real-Debrid")
-                crate::i18n::t(
-                    "Through {service}: the service downloads the torrent, then DWNDO its files",
-                ),
-                &[("service", service.name())],
-            ));
-            item.remote = Some(model::RemoteSpec {
-                account,
-                transfer: None,
-                folder: dir,
-            });
-        }
-        self.selection.set(id);
-        if start_now {
-            self.start(id, true);
-        } else {
-            self.queue_later(vec![id], self.settings.queue_panel_later);
-        }
-        self.dirty = true;
-    }
-
     /// Start (or continue) a torrent through its debrid account (#44).
     fn start_remote(&mut self, id: u64, show: bool) {
         let limit = self.settings.speed_limit();
@@ -3798,136 +3241,8 @@ impl App {
         }
     }
 
-    /// Add torrent → Download Now / Later. Through the debrid account when torrents go there
-    /// (#44): the .torrent's magnet link (its hash, name and trackers), all its files.
-    fn add_torrent(&mut self, add: crate::torrentdlg::TorrentAdd) {
-        if self.torrent_account().is_some()
-            && let Some(magnet) =
-                mdm_torrent::magnet_link(&add.meta.torrent).and_then(|m| url::Url::parse(&m).ok())
-        {
-            self.add_remote_torrent(magnet, add.dir.clone(), add.category, add.start_now);
-            return;
-        }
-        let meta = &add.meta;
-        if let Err(e) = crate::torrents::save_torrent(&meta.info_hash, &meta.torrent) {
-            self.notice = Some((
-                crate::i18n::mark("Add torrent"),
-                crate::i18n::fmt(
-                    crate::i18n::t("The torrent could not be saved: {error}"),
-                    &[("error", &e.to_string())],
-                ),
-            ));
-            return;
-        }
-        let folder = meta.folder_in(&add.dir);
-        let dest = crate::torrents::dest_for(meta, &add.dir, add.files.as_deref());
-        let size = meta
-            .files
-            .iter()
-            .enumerate()
-            .filter(|(i, f)| !f.padding && add.files.as_ref().is_none_or(|c| c.contains(i)))
-            .map(|(_, f)| f.size)
-            .sum();
-        let id = self.push_item(
-            crate::torrents::magnet_url(&meta.info_hash, &meta.name),
-            dest,
-            add.category,
-            String::new(),
-            Some(size),
-            None,
-            Default::default(),
-            if add.from_magnet {
-                crate::i18n::mark("from a magnet link")
-            } else {
-                crate::i18n::mark("from a torrent file")
-            },
-        );
-        if let Some(item) = self.item(id) {
-            item.torrent = Some(crate::torrents::TorrentSpec {
-                hash: meta.info_hash.clone(),
-                files: add.files.clone(),
-                folder,
-                uploaded: 0,
-                seeded_secs: 0,
-                peers: 0,
-                upload_limit: None,
-                in_order: add.in_order,
-                ends_first: true,
-            });
-        }
-        self.selection.set(id);
-        if add.start_now {
-            self.start(id, !add.quiet);
-        } else if let Some(q) = add.queue.filter(|q| *q < self.queues.len()) {
-            self.queues[q].items.push(id);
-        } else {
-            self.queue_later(vec![id], self.settings.queue_panel_later);
-        }
-        self.dirty = true;
-    }
-
-    /// Right-click → Torrent → Download in order (`in_order`), or its first and last pieces
-    /// first (#39): kept with the torrent, and applied now if it runs (the next piece each peer
-    /// is asked for follows it).
-    fn toggle_torrent_order(&mut self, id: u64, in_order: bool) {
-        let Some(item) = self.item(id) else { return };
-        let Some(spec) = item.torrent.as_mut() else {
-            return;
-        };
-        if in_order {
-            spec.in_order = !spec.in_order;
-        } else {
-            spec.ends_first = !spec.ends_first;
-        }
-        let order = spec.order();
-        if let Some(model::Job::Torrent(run)) = item.live.as_ref().map(|l| &l.dl) {
-            run.set_order(order);
-        }
-        self.dirty = true;
-    }
-
-    /// Start a torrent: the session adds or resumes it.
-    fn start_torrent(&mut self, id: u64, show: bool) {
-        let auto_share = self.settings.torrent_keep_sharing;
-        let known = self.session_hashes();
-        let limit = self.settings.speed_limit();
-        let (host, rt) = (self.torrent_host.clone(), self.rt.clone());
-        let Some(item) = self.item(id) else { return };
-        // An explicit Start on a completed download means seed it, even when automatic
-        // keep sharing is off. It remains in the session until Stop or a sharing limit.
-        let share = auto_share
-            || item
-                .size
-                .is_some_and(|size| size > 0 && item.downloaded >= size);
-        // Its own remembered limit first, as a file download's (#39).
-        let limit = item.own_limit.or(limit);
-        let Some(spec) = item.torrent.clone() else {
-            return;
-        };
-        let run =
-            crate::torrents::Run::start(&host, &rt, &spec, item.url.clone(), known, limit, share);
-        item.note(if item.downloaded > 0 {
-            // i18n: event log entry, past tense: the download resumed (just now)
-            crate::i18n::t("Resumed")
-        } else {
-            // i18n: event log entry, past tense: the download started (just now)
-            crate::i18n::t("Started")
-        });
-        item.live = Some(Live::new(model::Job::Torrent(run), item.downloaded));
-        item.status = Status::Downloading;
-        item.error = None;
-        item.last_try = Some(model::now_stamp());
-        self.dirty = true;
-        if show && !self.progress.iter().any(|p| p.id == id) {
-            self.progress
-                .push(Progress::new(id, self.settings.show_complete));
-        }
-    }
-
-    /// A torrent action (#39) on download `id`, in the background; what it did goes in the
-    /// download's event log (`torrent_outcomes`). One at a time per torrent.
-    /// RSS (#39), every 2 s: what fetches and look-ups sent back (new articles through the
-    /// rules, the torrents they took added), then the feeds that are due fetched.
+    /// RSS (#39), every 2 s: what fetches sent back (new articles through the rules), then
+    /// the feeds that are due fetched.
     fn rss_tick(&mut self) {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -3941,9 +3256,7 @@ impl App {
                     save = true;
                     match res {
                         Ok(parsed) => {
-                            for (rule, article) in self.rss.fetched(id, parsed, now) {
-                                self.rss_look_up(rule, id, article);
-                            }
+                            let _ = self.rss.fetched(id, parsed, now);
                         }
                         Err(e) => {
                             tracing::warn!("rss: feed {id}: {e}");
@@ -3951,12 +3264,6 @@ impl App {
                         }
                     }
                 }
-                RssEvent::Looked {
-                    rule,
-                    feed,
-                    title,
-                    res,
-                } => self.rss_add(rule, feed, &title, res),
             }
         }
         for id in self.rss.due(now) {
@@ -3987,298 +3294,24 @@ impl App {
         let out = self.rss_events.clone();
         self.rt.spawn(async move {
             let res = match url::Url::parse(&url) {
-                Ok(url) => {
-                    let remote = crate::torrents::Remote {
-                        url,
-                        parts: crate::app::RequestParts {
-                            headers: Default::default(),
-                            opts: crate::settings::own_net(),
+                Ok(url) => match mdm_engine::http_client(&crate::settings::own_net(), &url) {
+                    Ok(client) => match client.get(url).send().await {
+                        Ok(r) => match r.bytes().await {
+                            Ok(bytes) if bytes.len() as u64 <= crate::rss::MAX_FEED => {
+                                crate::rss::parse(&String::from_utf8_lossy(&bytes))
+                            }
+                            // i18n: RSS: a feed bigger than DWNDO reads (5 MB)
+                            Ok(_) => Err(crate::i18n::t("larger than a feed can be").to_owned()),
+                            Err(e) => Err(e.to_string()),
                         },
-                    };
-                    match crate::torrents::fetch_small(remote, crate::rss::MAX_FEED).await {
-                        Ok(Some(bytes)) => crate::rss::parse(&String::from_utf8_lossy(&bytes)),
-                        // i18n: RSS: a feed bigger than DWNDO reads (5 MB)
-                        Ok(None) => Err(crate::i18n::t("larger than a feed can be").to_owned()),
-                        Err(e) => Err(e),
-                    }
-                }
+                        Err(e) => Err(e.to_string()),
+                    },
+                    Err(e) => Err(e.to_string()),
+                },
                 Err(e) => Err(e.to_string()),
             };
             out.lock().unwrap().push(RssEvent::Fetched(id, res));
         });
-    }
-
-    /// A rule took an article: what its torrent holds is looked up (a magnet asks the swarm, a
-    /// .torrent's address is fetched), then `rss_add` adds it.
-    fn rss_look_up(&mut self, rule: u64, feed: u64, article: crate::rss::Article) {
-        let (host, known, out) = (
-            self.torrent_host.clone(),
-            self.session_hashes(),
-            self.rss_events.clone(),
-        );
-        self.rt.spawn(async move {
-            let res = async {
-                let src = match mdm_torrent::Source::magnet(&article.torrent) {
-                    Some(m) => m,
-                    None => {
-                        let url =
-                            url::Url::parse(article.torrent.trim()).map_err(|e| e.to_string())?;
-                        let remote = crate::torrents::Remote {
-                            url,
-                            parts: crate::app::RequestParts {
-                                headers: Default::default(),
-                                opts: crate::settings::own_net(),
-                            },
-                        };
-                        mdm_torrent::Source::File(crate::torrents::fetch_torrent(remote).await?)
-                    }
-                };
-                let t = host.session(known).await?;
-                t.metadata(&src, std::time::Duration::from_secs(180), None)
-                    .await
-                    .map_err(|e| crate::errors::torrent(&e))
-            }
-            .await;
-            out.lock().unwrap().push(RssEvent::Looked {
-                rule,
-                feed,
-                title: article.title,
-                res,
-            });
-        });
-    }
-
-    /// Add what a rule took, as Add torrent's Download Now (or Later) would: every file, to the
-    /// rule's folder (else the Torrents category's). Not when the list has it, or files of its
-    /// names are already in the folder (#40: nothing is written into them unasked).
-    fn rss_add(
-        &mut self,
-        rule: u64,
-        feed: u64,
-        title: &str,
-        res: Result<mdm_torrent::Meta, String>,
-    ) {
-        let Some(r) = self.rss.rules.iter().find(|r| r.id == rule).cloned() else {
-            return;
-        };
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs() as i64);
-        let title_i = crate::i18n::isolate(title);
-        let meta = match res {
-            Ok(m) => m,
-            Err(e) => {
-                tracing::warn!("rss: rule {:?}: {title}: {e}", r.name);
-                self.rss.note(
-                    now,
-                    crate::i18n::fmt(
-                        // i18n: RSS feeds window, under the rules: a rule's article could not be added, with why
-                        crate::i18n::t("{title}: not added: {error}"),
-                        &[("title", &title_i), ("error", &e)],
-                    ),
-                );
-                self.save_rss();
-                return;
-            }
-        };
-        if self.torrent_hashes().contains(&meta.info_hash) {
-            self.rss.note(
-                now,
-                crate::i18n::fmt(
-                    // i18n: RSS feeds window, under the rules: a rule's article is a torrent the list already has
-                    crate::i18n::t("{title}: already in the list"),
-                    &[("title", &title_i)],
-                ),
-            );
-            self.save_rss();
-            return;
-        }
-        let dir = if r.folder.trim().is_empty() {
-            self.settings
-                .category_dir(Category::Torrents, &self.downloads)
-        } else {
-            PathBuf::from(r.folder.trim())
-        };
-        if !meta.existing_in(&dir).is_empty() {
-            tracing::warn!(
-                "rss: rule {:?}: {title}: its files are already in {}",
-                r.name,
-                dir.display()
-            );
-            self.rss.note(
-                now,
-                crate::i18n::fmt(
-                    // i18n: RSS feeds window, under the rules: not added, because files of its names are already in the folder (DWNDO never writes into them unasked)
-                    crate::i18n::t(
-                        "{title}: not added: files of its names are already in {folder}",
-                    ),
-                    &[
-                        ("title", &title_i),
-                        ("folder", &crate::i18n::ltr(&dir.display().to_string())),
-                    ],
-                ),
-            );
-            self.save_rss();
-            return;
-        }
-        let hash = meta.info_hash.clone();
-        let from_magnet = false;
-        self.add_torrent(crate::torrentdlg::TorrentAdd {
-            meta,
-            dir,
-            files: None,
-            category: Category::Torrents,
-            start_now: !r.later,
-            from_magnet,
-            // RSS rules download as torrents usually do: the rarest pieces first.
-            in_order: false,
-            queue: None,
-            quiet: false,
-        });
-        let feed = self
-            .rss
-            .feeds
-            .iter()
-            .find(|f| f.id == feed)
-            .map(|f| f.name().to_owned())
-            .unwrap_or_default();
-        self.rss.note(
-            now,
-            crate::i18n::fmt(
-                // i18n: RSS feeds window, under the rules: {title} was added by the rule {rule}
-                crate::i18n::t("{title}: added by {rule}"),
-                &[
-                    ("title", &title_i),
-                    ("rule", &crate::i18n::isolate(&r.name)),
-                ],
-            ),
-        );
-        self.save_rss();
-        if let Some(item) = self
-            .items
-            .iter_mut()
-            .find(|i| i.torrent.as_ref().is_some_and(|t| t.hash == hash))
-        {
-            item.note(crate::i18n::fmt(
-                // i18n: event log entry: an RSS download rule added this torrent; {rule} is the rule's name, {feed} the feed's
-                crate::i18n::t("Added by the RSS rule {rule} from {feed}"),
-                &[
-                    ("rule", &crate::i18n::isolate(&r.name)),
-                    ("feed", &crate::i18n::isolate(&feed)),
-                ],
-            ));
-        }
-    }
-
-    fn torrent_act(&mut self, id: u64, act: crate::torrents::Act) {
-        let known = self.session_hashes();
-        let Some(spec) = self
-            .items
-            .iter()
-            .find(|i| i.id == id)
-            .and_then(|i| i.torrent.clone())
-        else {
-            return;
-        };
-        if self.torrent_host.busy(&spec.hash) {
-            return;
-        }
-        self.torrent_host.act(&self.rt, known, &spec, act);
-    }
-
-    /// Files ticked or unticked in a torrent's Files tab (#39): the torrent downloads `files`
-    /// from now on (`all`: every one), `size` together. Kept with it (`TorrentSpec::files`); the
-    /// session changes now. One that isn't running in the list and gains files is held paused
-    /// (Resume fetches them): nothing downloads out of sight.
-    fn choose_files(&mut self, id: u64, files: Vec<usize>, all: bool, size: u64) {
-        let Some(item) = self.item(id) else { return };
-        let live = item.live.is_some();
-        let Some(spec) = item.torrent.as_mut() else {
-            return;
-        };
-        let before: Option<Vec<usize>> = spec.files.clone();
-        let gains = match &before {
-            None => false,
-            Some(had) => files.iter().any(|f| !had.contains(f)),
-        };
-        spec.files = if all { None } else { Some(files.clone()) };
-        if spec.files == before {
-            return;
-        }
-        item.size = Some(size);
-        let n = files.len() as u64;
-        // i18n: event log entry: the files ticked in a torrent's Files tab changed; {n} of them are ticked now
-        let note = crate::i18n::tn(
-            n,
-            "{n} file chosen to download",
-            "{n} files chosen to download",
-        );
-        item.note(note);
-        self.dirty = true;
-        self.torrent_act(
-            id,
-            crate::torrents::Act::Choose {
-                files,
-                pause: !live && gains,
-            },
-        );
-    }
-
-    /// The torrent actions done since the last tick, in their downloads' event logs; after a
-    /// Recheck or a change of files, the list's numbers follow the session (`torrent_resync`).
-    fn torrent_outcomes(&mut self) {
-        use crate::torrents::{Act, Done};
-        for o in self.torrent_host.take_outcomes() {
-            let Some(item) = self
-                .items
-                .iter_mut()
-                .find(|i| i.torrent.as_ref().is_some_and(|t| t.hash == o.hash))
-            else {
-                continue;
-            };
-            let note = match (&o.act, o.res) {
-                (_, Ok(Done::Rechecking)) => {
-                    self.torrent_resync.insert(o.hash.clone(), true);
-                    // i18n: event log entry: a torrent's files are being read and checked again (Recheck)
-                    crate::i18n::t("Checking every piece again").to_owned()
-                }
-                (_, Ok(Done::Reannounced)) => {
-                    // i18n: event log entry: the torrent's trackers were asked for peers again (Reannounce)
-                    crate::i18n::t("Asked the trackers for peers again").to_owned()
-                }
-                (_, Ok(Done::TrackersAdded(0))) => {
-                    // i18n: event log entry: Add trackers changed nothing, the torrent had them all
-                    crate::i18n::t("No tracker added: it has them already").to_owned()
-                }
-                (_, Ok(Done::TrackersAdded(n))) => {
-                    // i18n: event log entry: trackers were added to the torrent
-                    crate::i18n::tn(n as u64, "{n} tracker added", "{n} trackers added")
-                }
-                (_, Ok(Done::Chosen)) => {
-                    self.torrent_resync.insert(o.hash.clone(), false);
-                    continue;
-                }
-                (act, Err(e)) => crate::i18n::fmt(
-                    match act {
-                        // i18n: event log entry: Recheck failed, with the reason
-                        Act::Recheck => crate::i18n::t("Recheck failed: {error}"),
-                        // i18n: event log entry: Reannounce failed, with the reason
-                        Act::Reannounce => crate::i18n::t("Reannounce failed: {error}"),
-                        // i18n: event log entry: Add trackers failed, with the reason
-                        Act::AddTrackers(_) => {
-                            crate::i18n::t("The trackers could not be added: {error}")
-                        }
-                        // i18n: event log entry: the files chosen in the Files tab could not be applied, with the reason
-                        Act::Choose { .. } => {
-                            crate::i18n::t("The files could not be chosen: {error}")
-                        }
-                    },
-                    &[("error", &e)],
-                ),
-            };
-            item.note(note);
-            self.dirty = true;
-        }
     }
 
     /// Batch download → OK: every address goes to the main download queue (IDM's default; its
@@ -4484,9 +3517,8 @@ impl App {
     }
 
     /// A download a paired device sent (#141): an address added as a silent command line's is,
-    /// or a magnet link or .torrent file as Add torrent's Download Now with every file, in the
-    /// category and queue it chose (by file type, and started now, when it chose none). No
-    /// window opens. Answered with its id, or `pending` while a torrent's files are looked up.
+    /// in the category and queue it chose (by file type, and started now, when it chose none).
+    /// No window opens. Answered with its id.
     fn remote_add(&mut self, mut cmd: ipc::Command) -> String {
         use ipc::api::{AddAnswer, ErrorAnswer, line};
         let fail = |code: &str, error: &str| {
@@ -4512,38 +3544,6 @@ impl App {
         // Later: in the queue chosen, else the main queue; else started now.
         let queue = cmd.later.then(|| queue.unwrap_or(0));
         let text = cmd.url.clone().unwrap_or_default();
-        let torrent = match cmd.torrent_file.take() {
-            Some(bytes) => Some((mdm_torrent::Source::File(bytes), false)),
-            None => mdm_torrent::Source::magnet(text.trim()).map(|m| (m, true)),
-        };
-        if let Some((source, from_magnet)) = torrent {
-            let slot: crate::remote::Slot = Default::default();
-            let (out, host, known) = (
-                slot.clone(),
-                self.torrent_host.clone(),
-                self.session_hashes(),
-            );
-            self.rt.spawn(async move {
-                let res = match host.session(known).await {
-                    Ok(t) => t
-                        .metadata(&source, crate::torrentdlg::METADATA_WAIT, None)
-                        .await
-                        .map_err(|e| crate::errors::torrent(&e)),
-                    Err(e) => Err(e),
-                };
-                *out.lock().unwrap() = Some(res);
-            });
-            self.remote_torrents.push(crate::remote::Lookup {
-                slot,
-                category,
-                queue,
-                from_magnet,
-            });
-            return line(&AddAnswer {
-                id: None,
-                pending: true,
-            });
-        }
         let Some(url) = url::Url::parse(text.trim())
             .ok()
             .filter(mdm_engine::supported)
@@ -4590,57 +3590,6 @@ impl App {
             id: Some(id),
             pending: false,
         })
-    }
-
-    /// The torrents a paired device sent whose files are known now: added with every file
-    /// (into the category's folder), as an RSS rule adds one; never over files already there.
-    fn poll_remote_torrents(&mut self) {
-        let mut ready = Vec::new();
-        self.remote_torrents
-            .retain(|l| match l.slot.lock().unwrap().take() {
-                Some(res) => {
-                    ready.push((res, l.category, l.queue, l.from_magnet));
-                    false
-                }
-                None => true,
-            });
-        for (res, category, queue, from_magnet) in ready {
-            let meta = match res {
-                Ok(meta) => meta,
-                Err(e) => {
-                    tracing::warn!("remote control: a torrent could not be read: {e}");
-                    continue;
-                }
-            };
-            if self.torrent_hashes().contains(&meta.info_hash) {
-                continue;
-            }
-            let category = category.unwrap_or_else(|| crate::torrentdlg::category_of(&meta));
-            let dir = crate::model::category_folder(
-                category,
-                &self.downloads,
-                &self.settings.category_dirs,
-            );
-            if !meta.existing_in(&dir).is_empty() {
-                tracing::warn!(
-                    "remote control: {}: its files are already in {}",
-                    meta.name,
-                    dir.display()
-                );
-                continue;
-            }
-            self.add_torrent(crate::torrentdlg::TorrentAdd {
-                meta,
-                dir,
-                files: None,
-                category,
-                start_now: queue.is_none(),
-                from_magnet,
-                in_order: false,
-                queue,
-                quiet: true,
-            });
-        }
     }
 
     /// The automation API's actions on downloads by id: pause one running, start one stopped,
@@ -5231,7 +4180,6 @@ impl App {
                     );
                 }
             }
-            Cmd::AddMagnet => self.open_torrent_dialog(None, ctx),
             Cmd::HelpPage(page) => crate::help::open_page(page),
             Cmd::Shortcuts => self.shortcuts = Some(crate::help::Shortcuts),
             Cmd::ReportProblem => crate::help::report_problem(),
@@ -5247,67 +4195,10 @@ impl App {
                     self.tell_friend = Some(crate::help::TellFriend::new());
                 }
             }
-            Cmd::TorrentSettings => {
-                if self.torrent_settings.is_none() {
-                    self.torrent_settings =
-                        Some(crate::torrentdlg::TorrentSettings::new(&self.settings));
-                }
-            }
             Cmd::RssFeeds(rules) => {
                 if self.rss_dlg.is_none() {
                     self.rss_dlg = Some(crate::rssdlg::RssWindow::new(&self.rss, rules));
                 }
-            }
-            Cmd::TorrentRecheck => {
-                if let Some(id) = target {
-                    self.torrent_act(id, crate::torrents::Act::Recheck);
-                }
-            }
-            Cmd::TorrentReannounce => {
-                if let Some(id) = target {
-                    self.torrent_act(id, crate::torrents::Act::Reannounce);
-                }
-            }
-            Cmd::TorrentInOrder | Cmd::TorrentEndsFirst => {
-                if let Some(id) = target {
-                    self.toggle_torrent_order(id, matches!(cmd, Cmd::TorrentInOrder));
-                }
-            }
-            Cmd::TorrentAddTrackers => {
-                let torrent = |i: &&Item| i.torrent.is_some();
-                if let Some(i) = target
-                    .and_then(|id| self.items.iter().find(|i| i.id == id))
-                    .filter(torrent)
-                {
-                    self.add_trackers =
-                        Some(crate::torrentdlg::AddTrackers::new(i.id, &i.file_name));
-                }
-            }
-            Cmd::TorrentFiles => {
-                if let Some(item) = target.and_then(|id| self.items.iter().find(|i| i.id == id)) {
-                    self.torrent_files =
-                        crate::torrentfiles::TorrentFiles::new(item, &self.torrent_host);
-                }
-            }
-            Cmd::TorrentCopyMagnet => {
-                // With its trackers, from the .torrent kept for it; else the list's address.
-                let found = target.and_then(|id| self.items.iter().find(|i| i.id == id));
-                if let Some((spec, url)) = found.and_then(|i| i.torrent.as_ref().zip(Some(&i.url)))
-                {
-                    let link =
-                        crate::torrents::magnet_of(&spec.hash).unwrap_or_else(|| url.to_string());
-                    crate::copy_text(ctx, link);
-                }
-            }
-            Cmd::OpenTorrentFile => {
-                let kind = crate::i18n::t("Torrent files").to_owned();
-                let title = crate::i18n::t("Open torrent file").to_owned();
-                winui::start_pick(ctx, "app-torrent-file", move || {
-                    rfd::FileDialog::new()
-                        .add_filter(kind, &["torrent"])
-                        .set_title(title)
-                        .pick_file()
-                });
             }
             Cmd::Batch(clipboard) => {
                 if self.batch.is_none() {
@@ -5585,9 +4476,6 @@ impl App {
         let mut menu = match index {
             0 => vec![
                 I("&Add new download", Cmd::AddUrl, true, false),
-                I("Open &torrent file...", Cmd::OpenTorrentFile, true, false),
-                I("Add &magnet link...", Cmd::AddMagnet, true, false),
-                I("Torrent setti&ngs...", Cmd::TorrentSettings, true, false),
                 I("Add &batch download", Cmd::Batch(false), true, false),
                 I(
                     "Add batch download from &clipboard",
@@ -6069,22 +4957,14 @@ impl App {
         let redo = it.is_some_and(|i| self.can_redownload(i.id));
         let extractable = chosen.iter().any(|i| {
             i.status == Status::Complete
-                && i.torrent.is_none()
                 && i.video.is_none()
                 && crate::extractq::archive_name(&i.file_name)
         });
-        let torrent = it.and_then(|i| i.torrent.as_ref().map(|t| (i, t)));
-        let mut entries = vec![
+        let entries = vec![
             // i18n: verb: opens the downloaded file
             I("Open", Cmd::Open, done, false),
             I("Open with...", Cmd::OpenWith, done, false),
-            // A torrent's folder is there while it downloads (#354).
-            I(
-                "Open folder",
-                Cmd::OpenFolder,
-                done || it.is_some_and(|i| i.torrent.is_some()),
-                false,
-            ),
+            I("Open folder", Cmd::OpenFolder, done, false),
             Sep,
             I("Move/Rename (Ctrl-M)", Cmd::MoveRename, movable, false),
             Sep,
@@ -6134,65 +5014,6 @@ impl App {
             // i18n: noun: opens the download's Properties window
             I("Properties", Cmd::Properties, sel, false),
         ];
-        // A torrent's own actions (#39), after Verify checksum.
-        if let Some((i, spec)) = torrent {
-            let busy = self.torrent_host.busy(&spec.hash);
-            // Running or shared now (the session has it going): Reannounce has someone to ask.
-            let going = self
-                .torrent_host
-                .get()
-                .and_then(|t| t.stats(&spec.hash).ok())
-                .is_some_and(|s| {
-                    matches!(
-                        s.phase,
-                        mdm_torrent::Phase::Downloading | mdm_torrent::Phase::Finished
-                    )
-                });
-            let at = entries
-                .iter()
-                .position(|e| matches!(e, I(_, Cmd::VerifyChecksum, _, _)))
-                .map_or(entries.len(), |p| p + 1);
-            entries.insert(
-                at,
-                Sub(
-                    // i18n: right-click menu: the submenu of a torrent's own commands
-                    "Torrent",
-                    true,
-                    vec![
-                        // i18n: right-click → Torrent submenu: open the selected torrent's file list
-                        I("Files...", Cmd::TorrentFiles, true, false),
-                        Sep,
-                        // i18n: right-click → Torrent: read every piece of the torrent's files again and check it
-                        I(
-                            "Recheck files",
-                            Cmd::TorrentRecheck,
-                            !busy && i.status != Status::Queued,
-                            false,
-                        ),
-                        // i18n: right-click → Torrent: ask the torrent's trackers for peers again now
-                        I("Reannounce", Cmd::TorrentReannounce, !busy && going, false),
-                        I("Add trackers...", Cmd::TorrentAddTrackers, !busy, false),
-                        Sep,
-                        // i18n: right-click → Torrent, a choice with a check mark: download the torrent's files from their start, to watch a video while it downloads
-                        I(
-                            "Download in order",
-                            Cmd::TorrentInOrder,
-                            true,
-                            spec.in_order,
-                        ),
-                        // i18n: right-click → Torrent, a choice with a check mark (with Download in order): each file's first and last pieces first, which a video player needs to start
-                        I(
-                            "First and last pieces first",
-                            Cmd::TorrentEndsFirst,
-                            spec.in_order,
-                            spec.in_order && spec.ends_first,
-                        ),
-                        Sep,
-                        I("Copy magnet link", Cmd::TorrentCopyMagnet, true, false),
-                    ],
-                ),
-            );
-        }
         entries
     }
 
@@ -6628,7 +5449,6 @@ impl App {
         let any_complete = self.items.iter().any(|i| i.status == Status::Complete);
         let buttons = [
             (Icon::AddUrl, "Add URL", true, Cmd::AddUrl),
-            (Icon::AddTorrent, "Add Torrent", true, Cmd::OpenTorrentFile),
             // i18n: verb: continue the selected downloads
             (Icon::Resume, "Resume", resumable, Cmd::Resume),
             // i18n: verb: stop the selected downloads
@@ -6663,10 +5483,10 @@ impl App {
         let tb: Vec<(Icon, &str, bool)> = buttons.iter().map(|(i, l, e, _)| (*i, *l, *e)).collect();
         match chrome::toolbar(ui, o, w, &tb) {
             Some(ToolbarEvent::Click(k)) => chosen = Some((buttons[k].3, None)),
-            Some(ToolbarEvent::Drop(k, at)) => match buttons[k].0 {
-                Icon::AddTorrent => self.open_popup(Popup::TorrentDrop, at),
-                icon => self.open_popup(Popup::QueueDrop(matches!(icon, Icon::StartQueue)), at),
-            },
+            Some(ToolbarEvent::Drop(k, at)) => {
+                let icon = buttons[k].0;
+                self.open_popup(Popup::QueueDrop(matches!(icon, Icon::StartQueue)), at);
+            }
             None => {}
         }
 
@@ -6915,16 +5735,6 @@ impl App {
                 Popup::Item(None) => (self.blank_entries(), None),
                 Popup::Item(id) => (self.item_entries(id), id),
                 Popup::QueueDrop(start) => (self.queue_drop(start), None),
-                Popup::TorrentDrop => (
-                    vec![
-                        MenuEntry::Item("Open &torrent file...", Cmd::OpenTorrentFile, true, false),
-                        MenuEntry::Item("Add &magnet link...", Cmd::AddMagnet, true, false),
-                        MenuEntry::Item("&RSS feeds...", Cmd::RssFeeds(false), true, false),
-                        MenuEntry::Sep,
-                        MenuEntry::Item("Torrent setti&ngs...", Cmd::TorrentSettings, true, false),
-                    ],
-                    None,
-                ),
                 Popup::Node(node) => (self.node_entries(node), None),
                 Popup::DropTarget => (
                     vec![
@@ -7348,9 +6158,9 @@ impl App {
         }
     }
 
-    /// Links or files dropped (on the main window, on the drop target): one address, a magnet
-    /// link or a .torrent file goes the usual way (Download File Info, Add torrent); several
-    /// addresses, or a list file (.txt, .ef2, .htm, .csv), show in Import to tick first.
+    /// Links or files dropped (on the main window, on the drop target): one address goes the
+    /// usual way (Download File Info); several addresses, or a list file (.txt, .ef2, .htm,
+    /// .csv), show in Import to tick first.
     fn dropped(&mut self, items: Vec<String>, ctx: &egui::Context) {
         let list_file = |s: &str| {
             let p = std::path::Path::new(s);
@@ -7395,29 +6205,16 @@ impl App {
             }
         }
         for s in other {
-            let torrent = mdm_torrent::Source::magnet(&s).is_some()
-                || (s.to_ascii_lowercase().ends_with(".torrent")
-                    && std::path::Path::new(&s).is_file());
-            if torrent {
-                self.handle_command(
-                    ipc::Command {
-                        url: Some(s),
-                        ..Default::default()
-                    },
-                    ctx,
-                );
-            } else {
-                // A file DWNDO can't download or import (a picture, a program).
-                self.notice = Some((
-                    crate::i18n::mark("DWNDO"),
-                    crate::i18n::fmt(
-                        crate::i18n::t(
-                            "Nothing to download in {item}: drop links, a .torrent file, or a list of addresses (.txt, .ef2).",
-                        ),
-                        &[("item", &crate::i18n::isolate(&s))],
+            // A file DWNDO can't download or import (a picture, a program).
+            self.notice = Some((
+                crate::i18n::mark("DWNDO"),
+                crate::i18n::fmt(
+                    crate::i18n::t(
+                        "Nothing to download in {item}: drop links or a list of addresses (.txt, .ef2).",
                     ),
-                ));
-            }
+                    &[("item", &crate::i18n::isolate(&s))],
+                ),
+            ));
         }
     }
 
@@ -7441,9 +6238,6 @@ impl App {
     /// The system dialogs opened from the main window, answered (winui::start_pick): their
     /// work goes on.
     fn poll_picks(&mut self, ctx: &egui::Context) {
-        if let Some(f) = winui::picked(ctx, "app-torrent-file") {
-            self.open_torrent_dialog(Some(f.display().to_string()), ctx);
-        }
         if let Some(path) = winui::picked(ctx, "app-export-ef2") {
             self.export_to(&path, true);
         }
@@ -7639,12 +6433,12 @@ impl App {
     }
 
     /// Can this download be fetched again from the start? A file download that isn't running
-    /// (torrents re-check their data instead; a video's file is yt-dlp's to replace).
+    /// (a video's file is yt-dlp's to replace).
     fn can_redownload(&self, id: u64) -> bool {
         self.items
             .iter()
             .find(|i| i.id == id)
-            .is_some_and(|i| i.live.is_none() && i.torrent.is_none() && i.video.is_none())
+            .is_some_and(|i| i.live.is_none() && i.video.is_none())
     }
 
     /// Download again from the start: the partial state goes; a finished file is replaced when
@@ -8062,25 +6856,6 @@ impl App {
             match out {
                 Outcome::Open => {}
                 Outcome::Closed => self.add_url = None,
-                Outcome::Done(new) if new.url.scheme() == "magnet" => {
-                    self.add_url = None;
-                    self.open_torrent_dialog(Some(new.url.to_string()), ctx);
-                }
-                // A .torrent's address (#39): Add torrent fetches it and shows what it holds.
-                Outcome::Done(new) if crate::torrents::is_torrent_url(&new.url, None, None) => {
-                    self.add_url = None;
-                    let parts = self.request_parts(
-                        &new.url,
-                        new.login.as_ref(),
-                        &Default::default(),
-                        false,
-                    );
-                    let remote = crate::torrents::Remote {
-                        url: new.url.clone(),
-                        parts,
-                    };
-                    self.open_torrent_dialog_with(Some(new.url.to_string()), Some(remote), ctx);
-                }
                 // A video's page, not a file (YouTube, Vimeo…): the video window looks it up.
                 Outcome::Done(new) if mdm_tools::pages::is_video_page(&new.url) => {
                     self.add_url = None;
@@ -8156,7 +6931,6 @@ impl App {
             }
         }
         let mut changes = Vec::new();
-        let mut files_requested = Vec::new();
         let items = &self.items;
         let icons = &mut self.icons;
         self.properties.retain_mut(|pr| {
@@ -8164,12 +6938,7 @@ impl App {
                 return false;
             };
             match pr.show(ctx, icons, item) {
-                Outcome::Open => {
-                    if pr.take_files_requested() {
-                        files_requested.push(pr.id);
-                    }
-                    true
-                }
+                Outcome::Open => true,
                 Outcome::Closed => false,
                 Outcome::Done(c) => {
                     changes.push(c);
@@ -8179,12 +6948,6 @@ impl App {
         });
         for c in changes {
             self.apply_properties(c);
-        }
-        for id in files_requested {
-            if let Some(item) = self.items.iter().find(|i| i.id == id) {
-                self.torrent_files =
-                    crate::torrentfiles::TorrentFiles::new(item, &self.torrent_host);
-            }
         }
         let mut hashes = Vec::new();
         self.checksums.retain_mut(|c| match c.show(ctx) {
@@ -8223,82 +6986,6 @@ impl App {
         {
             self.notice = None;
         }
-        if !self.torrents_started {
-            self.torrents_started = true;
-            // The handlers follow the exe (a portable copy may have moved).
-            if self.settings.torrent_associations {
-                #[cfg(windows)]
-                crate::win32::set_torrent_handlers(true);
-                #[cfg(unix)]
-                crate::unix::set_torrent_handlers(true);
-            }
-            if self.settings.torrent_keep_sharing {
-                self.torrent_host.set_sharing(
-                    &self.rt,
-                    self.session_hashes(),
-                    self.complete_torrents(),
-                    true,
-                );
-            }
-        }
-        if let Some(t) = &mut self.torrent_settings {
-            match t.show(ctx) {
-                Outcome::Open => {}
-                Outcome::Closed => self.torrent_settings = None,
-                Outcome::Done(crate::torrentdlg::TorrentChoice {
-                    share,
-                    assoc,
-                    net,
-                    upload,
-                    seeding,
-                }) => {
-                    self.torrent_settings = None;
-                    // The network: the next torrent session takes it (torrent_tick).
-                    net.apply(&mut self.settings);
-                    // The upload limit: at once (torrent_tick sets it on the session).
-                    (
-                        self.settings.torrent_upload_on,
-                        self.settings.torrent_upload_kb,
-                    ) = upload;
-                    // Seeding limits: the tick stops those over them; raised, the finished
-                    // torrents now under them are shared again (when sharing stays on).
-                    let s = &mut self.settings;
-                    let before = s.sharing_limits();
-                    s.torrent_stop_ratio_on = seeding.ratio_on;
-                    s.torrent_stop_ratio = seeding.ratio;
-                    s.torrent_stop_minutes_on = seeding.minutes_on;
-                    s.torrent_stop_minutes = seeding.minutes;
-                    if share
-                        && share == self.settings.torrent_keep_sharing
-                        && before != self.settings.sharing_limits()
-                    {
-                        self.torrent_host.set_sharing(
-                            &self.rt,
-                            self.session_hashes(),
-                            self.complete_torrents(),
-                            true,
-                        );
-                    }
-                    if share != self.settings.torrent_keep_sharing {
-                        self.settings.torrent_keep_sharing = share;
-                        self.torrent_host.set_sharing(
-                            &self.rt,
-                            self.session_hashes(),
-                            self.complete_torrents(),
-                            share,
-                        );
-                    }
-                    if assoc != self.settings.torrent_associations {
-                        self.settings.torrent_associations = assoc;
-                        #[cfg(windows)]
-                        crate::win32::set_torrent_handlers(assoc);
-                        #[cfg(unix)]
-                        crate::unix::set_torrent_handlers(assoc);
-                    }
-                    self.dirty = true;
-                }
-            }
-        }
         if let Some(w) = &mut self.rss_dlg {
             match w.show(ctx, &mut self.rss, &self.rss_busy) {
                 Outcome::Open => {}
@@ -8318,54 +7005,8 @@ impl App {
                         self.rss_fetch(id);
                     }
                 }
-                // By hand: Add torrent, as for any address (a .torrent's is fetched).
-                Outcome::Done(crate::rssdlg::Act::Download(link)) => {
-                    let remote = url::Url::parse(&link)
-                        .ok()
-                        .filter(|u| matches!(u.scheme(), "http" | "https"))
-                        .map(|url| crate::torrents::Remote {
-                            parts: crate::app::RequestParts {
-                                headers: Default::default(),
-                                opts: crate::settings::own_net(),
-                            },
-                            url,
-                        });
-                    self.open_torrent_dialog_with(Some(link), remote, ctx);
-                }
-            }
-        }
-        if let Some(d) = &mut self.add_trackers {
-            match d.show(ctx) {
-                Outcome::Open => {}
-                Outcome::Closed => self.add_trackers = None,
-                Outcome::Done(list) => {
-                    let id = d.id;
-                    self.add_trackers = None;
-                    self.torrent_act(id, crate::torrents::Act::AddTrackers(list));
-                }
-            }
-        }
-        let mut torrent_files_selection = None;
-        if let Some(d) = &mut self.torrent_files {
-            match d.show(ctx) {
-                Outcome::Open => {
-                    torrent_files_selection = d.take_selection().map(|selection| (d.id, selection));
-                }
-                Outcome::Closed => self.torrent_files = None,
-                Outcome::Done(_) => self.torrent_files = None,
-            }
-        }
-        if let Some((id, (files, all, size))) = torrent_files_selection {
-            self.choose_files(id, files, all, size);
-        }
-        if let Some(t) = &mut self.torrent_dlg {
-            match t.show(ctx, &self.rt) {
-                Outcome::Open => {}
-                Outcome::Closed => self.torrent_dlg = None,
-                Outcome::Done(add) => {
-                    self.torrent_dlg = None;
-                    self.add_torrent(add);
-                }
+                // Torrent downloads are no longer part of DWNDO.
+                Outcome::Done(crate::rssdlg::Act::Download(_)) => {}
             }
         }
         if let Some(g) = &mut self.gallery_dlg {
@@ -8509,10 +7150,6 @@ impl App {
         // (the captures and the accessibility checks see the hide button).
         let tray = (self.tray.is_some() || crate::offscreen()) && crate::tray::available();
         for p in &mut self.progress {
-            p.keep_sharing = self.settings.torrent_keep_sharing;
-            if p.host.is_none() {
-                p.host = Some(self.torrent_host.clone());
-            }
             p.tray = tray;
             p.minimize_to_tray = self.settings.minimize_to_tray;
             // Hidden: not shown (its window is gone) until the tray or the list brings it back.
@@ -8548,22 +7185,6 @@ impl App {
                         item.own_limit = if remember { limit } else { None };
                         self.dirty = true;
                     }
-                }
-                progress::Action::UploadLimit(limit) => {
-                    if let Some(item) = self.item(id)
-                        && let Some(spec) = item.torrent.as_mut()
-                    {
-                        // Kept with the torrent; a Run sets it now, a torrent sharing without
-                        // one gets it at the next torrent_tick (torrent_accounts).
-                        spec.upload_limit = limit;
-                        if let Some(model::Job::Torrent(run)) = item.live.as_ref().map(|l| &l.dl) {
-                            run.set_upload_limit(limit);
-                        }
-                        self.dirty = true;
-                    }
-                }
-                progress::Action::Choose { files, all, size } => {
-                    self.choose_files(id, files, all, size)
                 }
             }
         }
@@ -8633,7 +7254,6 @@ impl App {
         self.network_adapter_tick(ctx);
         self.debrid_tick();
         self.poll(ctx);
-        self.poll_remote_torrents();
         // What failed in any window, told here (dialogs::tell).
         if let Some((title, text)) = dialogs::told().pop() {
             self.notice = Some((title, text));
@@ -8660,7 +7280,7 @@ impl App {
                 self.queues.len(),
                 ctx.pixels_per_point(),
             );
-            self.torrent_tick();
+            self.rss_tick();
             // Minimized, the windows these open (Download complete, a limit's notice, Download
             // File Info for a copied link, an update) are made by a pass of the main window's
             // UI, which egui runs then only when asked: every 2 s, as the clock repaints.
@@ -8838,40 +7458,6 @@ impl Drop for App {
     }
 }
 
-/// The event log's line when a seeding limit stops a torrent's sharing.
-fn sharing_stopped_note(why: crate::torrents::Reached) -> String {
-    match why {
-        crate::torrents::Reached::Ratio(r) => crate::i18n::fmt(
-            // i18n: event log entry, past tense: a finished torrent stopped being shared to others because its share ratio (sent ÷ received) reached the limit set in Torrent settings; {ratio} = e.g. 2.00
-            crate::i18n::t("Sharing stopped: the share ratio reached {ratio}"),
-            &[("ratio", &crate::i18n::decimal(r, 2))],
-        ),
-        crate::torrents::Reached::Time(s) => crate::i18n::fmt(
-            // i18n: event log entry, past tense: a finished torrent stopped being shared to others after the time set in Torrent settings; {time} = e.g. 1 hour(s) 15 min
-            crate::i18n::t("Sharing stopped after sharing for {time}"),
-            &[("time", &model::time(s as f64))],
-        ),
-    }
-}
-
-/// What one side (torrents, or file downloads) may take of the global cap (bytes/s) while the
-/// other uses `other`: half of it at least, and what the other leaves when that is more; never
-/// under 1 KB/s (the limiter takes 0 as no limit).
-///
-/// An other side within 15% of its half counts as using its half: measured speeds wobble, and
-/// taking every dip as room to grow kept both sides over their halves (measured: 463 + 398
-/// KB/s under an 800 KB/s cap).
-fn share(cap: u64, other: f64) -> u64 {
-    let half = cap / 2;
-    let other = other.max(0.0);
-    let rest = if other >= half as f64 * 0.85 {
-        half
-    } else {
-        cap.saturating_sub(other as u64)
-    };
-    rest.max(half).max(1024)
-}
-
 #[cfg(test)]
 mod move_many_tests {
     use super::place_in;
@@ -9019,33 +7605,6 @@ mod at_login_tests {
         // No icon at all (the tray couldn't be made): the grace from the start.
         assert_eq!(at_login(TRAY_GRACE, None, false), AtLogin::Minimize);
         assert_eq!(at_login(s(60), None, true), AtLogin::Minimize);
-    }
-}
-
-#[cfg(test)]
-mod global_cap_tests {
-    use super::share;
-
-    #[test]
-    fn each_side_gets_half_and_what_the_other_leaves() {
-        let cap = 800 * 1024;
-        assert_eq!(share(cap, 0.0), cap, "the other idle: all of it");
-        assert_eq!(share(cap, 100.0 * 1024.0), 700 * 1024, "a slow other side");
-        assert_eq!(share(cap, 300.0 * 1024.0), 500 * 1024);
-        assert_eq!(share(cap, 400.0 * 1024.0), 400 * 1024);
-        assert_eq!(
-            share(cap, 350.0 * 1024.0),
-            400 * 1024,
-            "a wobble under its half"
-        );
-        assert_eq!(share(cap, 800.0 * 1024.0), 400 * 1024, "half at least");
-        assert_eq!(
-            share(cap, 5e9),
-            400 * 1024,
-            "the other measured over the cap"
-        );
-        assert_eq!(share(1024, 0.0), 1024);
-        assert_eq!(share(1500, 1500.0), 1024, "at least 1 KB/s");
     }
 }
 

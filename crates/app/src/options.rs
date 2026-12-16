@@ -1830,14 +1830,6 @@ impl OptionsDialog {
             "Download supported file-host links through these accounts",
             true,
         );
-        winui::checkbox_light(
-            ui,
-            o + vec2(21.0, 324.0),
-            &mut self.s.debrid_torrents,
-            // i18n: Options → Accounts: checkbox: magnet links and .torrent files go to the first account's service, which downloads them; DWNDO then downloads the files from it (no connections to peers)
-            "Send torrents and magnet links to the first account instead of to peers",
-            self.s.debrid_on,
-        );
         let p = ui.painter().clone();
         let lines = winui::paragraph(
             &p,

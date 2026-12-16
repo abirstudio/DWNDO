@@ -3,9 +3,8 @@
 //! sends while their files are looked up. The page's own English texts are listed here, so
 //! tools/i18n/extract.py puts them in the catalog; a test keeps the list and the page in step.
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-use crate::model::Category;
 use crate::settings::Settings;
 
 /// The remote control for `settings`, started (or not) as they say. None without a data folder.
@@ -252,19 +251,6 @@ pub fn qr_text(text: &str) -> String {
         y += 2;
     }
     out
-}
-
-/// A torrent's files being looked up: filled in on the runtime when they are known.
-pub type Slot = Arc<Mutex<Option<Result<mdm_torrent::Meta, String>>>>;
-
-/// A torrent a paired device sent: its files looked up on the runtime, then added as Add
-/// torrent would with everything chosen.
-pub struct Lookup {
-    pub slot: Slot,
-    pub category: Option<Category>,
-    /// The queue it waits in (by index), or None to start now.
-    pub queue: Option<usize>,
-    pub from_magnet: bool,
 }
 
 #[cfg(test)]

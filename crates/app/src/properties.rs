@@ -36,7 +36,6 @@ pub struct Properties {
     /// The debrid accounts (#44): "Through …" shows while one takes the address.
     route: crate::debrid::Route,
     direct: bool,
-    files_requested: bool,
 }
 
 impl Properties {
@@ -53,12 +52,7 @@ impl Properties {
             error: None,
             route,
             direct: item.direct,
-            files_requested: false,
         }
-    }
-
-    pub fn take_files_requested(&mut self) -> bool {
-        std::mem::take(&mut self.files_requested)
     }
 
     /// `item` is read every frame, so status and size stay live.
@@ -176,8 +170,8 @@ impl Properties {
             .and_then(|s| s.server.as_ref())
             .map(crate::whereis::Seen::from)
             .or_else(|| item.server.clone());
-        if item.torrent.is_some() || item.video.is_some() || item.gallery.is_some() {
-            // i18n: Properties, where a download's server is: a torrent, a video or a gallery has no single server of DWNDO's own
+        if item.video.is_some() || item.gallery.is_some() {
+            // i18n: Properties, where a download's server is: a video or a gallery has no single server of DWNDO's own
             fit(
                 ui,
                 col,
@@ -437,19 +431,6 @@ impl Properties {
         .clicked();
         if open && complete {
             crate::dialogs::open_file(&item.dest);
-        }
-        if item.torrent.is_some()
-            && winui::button_light(
-                ui,
-                r(o, 170.0, 390.0, 78.0, 21.0),
-                // i18n: File Properties button that opens the selected torrent's file list
-                "Files...",
-                ButtonKind::Normal,
-                false,
-            )
-            .clicked()
-        {
-            self.files_requested = true;
         }
         let ok = winui::button_light(
             ui,

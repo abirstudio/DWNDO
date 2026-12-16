@@ -626,13 +626,6 @@ impl Store {
         out
     }
 
-    /// Note what a rule did (the last 50 are kept).
-    pub fn note(&mut self, now: i64, text: String) {
-        self.log.push((now, text));
-        let over = self.log.len().saturating_sub(50);
-        self.log.drain(..over);
-    }
-
     /// A fetch of feed `id` failed.
     pub fn failed(&mut self, id: u64, why: String, now: i64) {
         if let Some(f) = self.feeds.iter_mut().find(|f| f.id == id) {
