@@ -1,7 +1,7 @@
 # DWNDO v2 shell prototype review
 
 Date: 2026-12-15
-Status: awaiting owner approval
+Status: approved 2026-12-17
 Crate: `crates/spike` (`dwndo-spike`, throwaway, not part of the release)
 Plan: `docs/superpowers/plans/2026-12-14-shell-prototype.md`
 
@@ -235,5 +235,7 @@ still showing speed/size/progress/connections cleanly.
    and report private working set separately from private commit: the shell-only spike
    already sits around 117-121 MB commit while its private working set is about 49-50 MB.
 
-**Owner verdict:** pending approval. Please review the screenshots and numbers above and
-say whether to approve the full UI rebuild (Phase 1 slim core, then Phase 2 shell).
+**Owner verdict:** approved 2026-12-17 ("every thing looks good continue"). Proceed with the
+full rebuild: Phase 1 slim core, then Phase 2 shell. The approved additions to the downloads
+view are Open file, Show in Explorer (file selected), Open folder and Resume, reachable from
+the row, drawer and context menu.
