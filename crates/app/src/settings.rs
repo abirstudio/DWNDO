@@ -58,9 +58,15 @@ impl DebridAccount {
     }
 }
 
+/// Current settings schema. 2: v2 slim core (removed features drop out, theme/motion keys added).
+pub const SCHEMA: u32 = 2;
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// Settings schema written last; 0 for files from before schemas were recorded.
+    #[serde(default)]
+    pub schema: u32,
     /// Downloads → Speed Limiter → Turn on / Turn off.
     pub speed_limit_on: bool,
     /// "Maximum download speed for one file", KBytes/sec (IDM default 10).
@@ -346,6 +352,7 @@ impl Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
+            schema: SCHEMA,
             speed_limit_on: false,
             speed_limit_kb: 10,
             limiter_on_startup: false,
@@ -1152,6 +1159,17 @@ mod tests {
             mdm_engine::Proxy::Manual { ref url, https: true, http: false, .. }
                 if url == "http://10.0.0.1:3128"
         ));
+    }
+
+    #[test]
+    fn old_settings_default_to_schema_zero_and_new_ones_write_two() {
+        let old: Settings = serde_json::from_str(r#"{"speed_limit_kb": 77}"#).unwrap();
+        assert_eq!(old.schema, 0);
+        assert_eq!(old.speed_limit_kb, 77);
+        assert_eq!(
+            serde_json::to_value(Settings::default()).unwrap()["schema"],
+            2
+        );
     }
 }
 

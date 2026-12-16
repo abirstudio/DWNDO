@@ -32,6 +32,18 @@ struct ListFile {
     /// The list format: 2 since queues default to 4 files at once (D-012).
     #[serde(default)]
     version: u32,
+    /// What loading changed; not part of the file.
+    #[serde(skip)]
+    migration: Migration,
+}
+
+/// Summary of what was dropped or upgraded while reading a list.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Migration {
+    /// Torrent, video, gallery and remote records skipped (v2 is download-only).
+    pub skipped_removed: usize,
+    /// Settings schema the file was written with; 0 for files from before schemas.
+    pub from_schema: u32,
 }
 
 /// The list format written now.
@@ -43,6 +55,8 @@ pub struct Loaded {
     pub columns: Option<Layout>,
     pub settings: Settings,
     pub queues: Vec<Queue>,
+    #[allow(dead_code)] // read by migrate.rs from Task 11
+    pub migration: Migration,
 }
 
 pub fn path() -> Option<PathBuf> {
@@ -57,6 +71,10 @@ pub fn load() -> Loaded {
         columns: None,
         settings: Settings::default(),
         queues: Vec::new(),
+        migration: Migration {
+            skipped_removed: 0,
+            from_schema: crate::settings::SCHEMA,
+        },
     };
     let Some(p) = path() else { return empty };
     load_from(&p, empty)
@@ -161,6 +179,7 @@ fn load_from(p: &Path, empty: Loaded) -> Loaded {
                 columns: f.columns,
                 settings,
                 queues: f.queues,
+                migration: f.migration,
             }
         }
         None => empty,
@@ -175,7 +194,34 @@ fn parse(p: &Path) -> Option<ListFile> {
 /// A UTF-8 byte-order mark is tolerated (editors and PowerShell add one).
 fn parse_bytes(bytes: &[u8]) -> Option<ListFile> {
     let json = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
-    serde_json::from_slice::<ListFile>(json).ok()
+    let mut value: serde_json::Value = serde_json::from_slice(json).ok()?;
+    let mut skipped = 0usize;
+    if let Some(items) = value.get_mut("items").and_then(|v| v.as_array_mut()) {
+        let before = items.len();
+        items.retain(|item| !item_is_removed(item));
+        skipped = before - items.len();
+    }
+    let mut file: ListFile = serde_json::from_value(value).ok()?;
+    file.migration = Migration {
+        skipped_removed: skipped,
+        from_schema: file.settings.schema,
+    };
+    Some(file)
+}
+
+/// True for records of the removed download kinds: torrent, video, gallery, remote.
+fn item_is_removed(v: &serde_json::Value) -> bool {
+    let Some(obj) = v.as_object() else {
+        return false;
+    };
+    ["torrent", "video", "gallery", "remote"]
+        .iter()
+        .any(|key| obj.get(*key).is_some_and(|value| !value.is_null()))
+}
+
+#[cfg(test)]
+fn parse_bytes_for_test(bytes: &[u8]) -> Option<ListFile> {
+    parse_bytes(bytes)
 }
 
 /// The list before the last save.
@@ -398,6 +444,7 @@ mod tests {
             columns: None,
             settings: Settings::default(),
             queues: Vec::new(),
+            migration: Migration::default(),
         }
     }
 
@@ -447,18 +494,13 @@ mod tests {
         let layout = crate::list::ListState::default().layout();
         let items: Vec<Item> = (1..=6000u64)
             .map(|id| {
-                let url =
-                    url::Url::parse(&format!("https://www.youtube.com/watch?v=v{id:010}")).unwrap();
+                let url = url::Url::parse(&format!("https://example.com/files/f{id:010}")).unwrap();
                 let dest = dir
                     .path()
-                    .join("A long playlist")
-                    .join(format!("Video number {id} of a long playlist.mp4"));
-                let mut i = Item::new(id, url, dest, crate::model::Category::Video);
-                i.note("Added from a playlist (yt-dlp)");
-                i.video = Some(crate::model::VideoSpec {
-                    selector: "bv*[height<=1080]+ba/b[height<=1080]".into(),
-                    subs: Default::default(),
-                });
+                    .join("A long list")
+                    .join(format!("File number {id} of a long list.zip"));
+                let mut i = Item::new(id, url, dest, crate::model::Category::Compressed);
+                i.note("Added from a long list");
                 i
             })
             .collect();
@@ -615,5 +657,24 @@ mod tests {
         std::fs::write(&p, b"garbage").unwrap();
         save_to(&p, 5, &[], &layout, &Settings::default(), &[]).unwrap();
         assert_eq!(parse(&backup_path(&p)).unwrap().next_id, 3);
+    }
+
+    #[test]
+    fn removed_kinds_are_skipped_and_plain_downloads_survive() {
+        let json = br#"{
+          "next_id": 9, "version": 2,
+          "items": [
+            {"id":1,"url":"https://example.com/a.zip","file_name":"a.zip","dest":"C:\\d\\a.zip","size":10,"downloaded":0,"status":"Queued","category":"General","description":"","last_try":null,"error":null,"resumable":null},
+            {"id":2,"url":"magnet:?xt=urn:btih:aa","file_name":"b","dest":"C:\\d","size":null,"downloaded":0,"status":"Stopped","category":"General","description":"","last_try":null,"error":null,"resumable":null,"torrent":{}},
+            {"id":3,"url":"https://youtube.com/watch?v=x","file_name":"c.mp4","dest":"C:\\d\\c.mp4","size":null,"downloaded":0,"status":"Stopped","category":"General","description":"","last_try":null,"error":null,"resumable":null,"video":{}},
+            {"id":4,"url":"https://example.com/g","file_name":"g","dest":"C:\\d","size":null,"downloaded":0,"status":"Stopped","category":"General","description":"","last_try":null,"error":null,"resumable":null,"gallery":{}},
+            {"id":5,"url":"magnet:?xt=urn:btih:bb","file_name":"e","dest":"C:\\d","size":null,"downloaded":0,"status":"Stopped","category":"General","description":"","last_try":null,"error":null,"resumable":null,"remote":{}}
+          ]
+        }"#;
+        let f = parse_bytes_for_test(json).expect("a list");
+        assert_eq!(f.items.len(), 1);
+        assert_eq!(f.items[0].id, 1);
+        assert_eq!(f.migration.skipped_removed, 4);
+        assert_eq!(f.next_id, 9);
     }
 }
