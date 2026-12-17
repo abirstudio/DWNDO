@@ -835,14 +835,6 @@ pub struct FileInfo {
     folders_open: bool,
     /// "+" was clicked: the app opens the new-category window.
     pub new_category: bool,
-    /// The debrid accounts (#44): which one this address goes through, if any.
-    route: crate::debrid::Route,
-    /// The account that takes the address ("Real-Debrid (labuser)"), as last looked at: the
-    /// "Download through" line shows while there is one.
-    through: Option<String>,
-    /// "Download through …" unticked: downloaded directly instead (`Item::direct`). Unticked
-    /// from the start when the browser had already started the download.
-    pub direct: bool,
     /// Whether Save As names a folder, looked at off the window's thread: it is asked every
     /// frame, and a folder on a network share that doesn't answer would freeze the window.
     dest_dir: crate::launch::Asked<PathBuf, bool>,
@@ -863,14 +855,11 @@ impl FileInfo {
         new: NewUrl,
         context: mdm_ipc::Command,
         request: crate::app::RequestParts,
-        route: crate::debrid::Route,
         downloads: PathBuf,
         dirs: Vec<(String, String)>,
         rt: &tokio::runtime::Handle,
         ctx: &egui::Context,
     ) -> Self {
-        let direct = crate::debrid::browser_started(&context);
-        let through = route.through(&new.url);
         let from_browser = context
             .name
             .as_deref()
@@ -925,36 +914,6 @@ impl FileInfo {
             folders: Vec::new(),
             folders_open: false,
             new_category: false,
-            route,
-            through,
-            direct,
-        }
-    }
-
-    /// Look the address up again as it will now be downloaded: through the debrid account
-    /// or directly (#44), its name and size can differ.
-    fn look_again(&mut self, ctx: &egui::Context) {
-        self.request.opts.unlocker = self.route.unlocker(&self.url, self.direct);
-        self.through = self.route.through(&self.url);
-        self.probe = start_probe(&self.rt, ctx, &self.url, &self.request);
-        self.info = None;
-        // The old way's answer is closed.
-        self.kept = None;
-    }
-
-    /// The account that takes the address appeared or changed (the services' host lists are
-    /// read when DWNDO starts, and Options may change them while the dialog is open): looked up
-    /// again its way. A download the browser had started keeps the browser's answer, and goes
-    /// directly unless the line is ticked.
-    fn follow_route(&mut self, ctx: &egui::Context) {
-        let through = self.route.through(&self.url);
-        if through == self.through {
-            return;
-        }
-        if self.direct {
-            self.through = through;
-        } else {
-            self.look_again(ctx);
         }
     }
 
@@ -968,7 +927,6 @@ impl FileInfo {
                 if url == self.url {
                     return;
                 }
-                let from_browser = crate::debrid::browser_started(&self.context);
                 if !self.edited {
                     let name = mdm_engine::naming::file_name(None, &url);
                     self.category = Category::of(&name);
@@ -992,13 +950,11 @@ impl FileInfo {
                 self.context.post_type = None;
                 self.request.opts.post = None;
                 self.request.headers.remove(reqwest::header::CONTENT_TYPE);
-                // Another address isn't the download the browser had started: it goes through
-                // the debrid account that takes its host (#44), unless the user unticked it.
-                if from_browser {
-                    self.direct = false;
-                }
                 self.url = url;
-                self.look_again(ctx);
+                self.probe = start_probe(&self.rt, ctx, &self.url, &self.request);
+                self.info = None;
+                // The old address's answer is closed.
+                self.kept = None;
             }
             _ => self.url_bad = true,
         }
@@ -1100,10 +1056,6 @@ impl FileInfo {
             }
             self.info = Some(res);
         }
-        self.follow_route(ctx);
-        // The "Download through" line (#44) takes a row of its own while an account takes the
-        // address: the window grows by it.
-        let dy = if self.through.is_some() { 26.0 } else { 0.0 };
         // Preview has 92 px for its label in this language (#192), from 8 px after the group box
         // (it ends at 462) to the window's edge (562): where it needs more, the window grows by it
         // and the right column (icon, size, Preview) widens, its centre moving by half of it.
@@ -1119,7 +1071,7 @@ impl FileInfo {
             ctx,
             "file-info",
             "Download File Info",
-            [570.0 + wide, 234.0 + dy],
+            [570.0 + wide, 234.0],
             true,
             winui::BG(),
             |ui, o| {
@@ -1285,36 +1237,13 @@ impl FileInfo {
                     false,
                 );
 
-                // Through a debrid account (#44): ticked, the service unlocks the link; unticked,
-                // the address is downloaded directly. Either way it is looked up again.
-                if let Some(through) = &self.through {
-                    let mut on = !self.direct;
-                    let caption = crate::i18n::fmt(
-                        // i18n: Download File Info: a check box, ticked when the download goes through the user's debrid account; {service} the service and the account, "Real-Debrid (labuser)". Unticked: downloaded directly
-                        crate::i18n::t("Download through {service}"),
-                        &[("service", through)],
-                    );
-                    winui::checkbox_until(
-                        ui,
-                        o + vec2(96.0, 186.0),
-                        &mut on,
-                        &caption,
-                        true,
-                        Some(o.x + 462.0),
-                    );
-                    if on == self.direct {
-                        self.direct = !on;
-                        self.look_again(ui.ctx());
-                    }
-                }
-
                 // Where the server is (#140), as the look saw it: "..." while it looks; blank when
                 // nothing was asked (the browser had the answer) or the look failed.
                 // i18n: label before where a download's server is (its country and round trip)
                 winui::text_right(
                     &p,
                     o.x + 88.0,
-                    o.y + 193.0 + dy,
+                    o.y + 193.0,
                     crate::i18n::t("Server"),
                     winui::TEXT(),
                 );
@@ -1322,7 +1251,7 @@ impl FileInfo {
                     None => crate::whereis::line(
                         ui,
                         o.x + 96.0,
-                        o.y + 193.0 + dy,
+                        o.y + 193.0,
                         o.x + 462.0,
                         None,
                         "file-info",
@@ -1333,7 +1262,7 @@ impl FileInfo {
                             crate::whereis::line(
                                 ui,
                                 o.x + 96.0,
-                                o.y + 193.0 + dy,
+                                o.y + 193.0,
                                 o.x + 462.0,
                                 Some(&seen),
                                 "file-info",
@@ -1396,7 +1325,7 @@ impl FileInfo {
                 };
                 let later = winui::button(
                     ui,
-                    r(o, later_at.0, 206.0 + dy, later_at.1, 21.0),
+                    r(o, later_at.0, 206.0, later_at.1, 21.0),
                     "Download Later",
                     later_kind,
                     false,
@@ -1405,7 +1334,7 @@ impl FileInfo {
                 let later = winui::why_disabled(later, blocked.is_some(), blocked.unwrap_or(""));
                 let start = winui::button(
                     ui,
-                    r(o, start_at.0, 206.0 + dy, start_at.1, 21.0),
+                    r(o, start_at.0, 206.0, start_at.1, 21.0),
                     "Start Download",
                     start_kind,
                     true,
@@ -1414,7 +1343,7 @@ impl FileInfo {
                 let start = winui::why_disabled(start, blocked.is_some(), blocked.unwrap_or(""));
                 let cancel = winui::button(
                     ui,
-                    r(o, cancel_at.0, 206.0 + dy, cancel_at.1, 21.0),
+                    r(o, cancel_at.0, 206.0, cancel_at.1, 21.0),
                     "Cancel",
                     ButtonKind::Normal,
                     false,

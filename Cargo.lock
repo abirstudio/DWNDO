@@ -4459,13 +4459,11 @@ dependencies = [
  "libc",
  "mdm-cli",
  "mdm-crash",
- "mdm-debrid",
  "mdm-engine",
  "mdm-extract",
  "mdm-geo",
  "mdm-ipc",
  "mdm-labserver",
- "mdm-remote",
  "mdm-tools",
  "mdm-torrent",
  "objc2 0.6.5",
@@ -4473,7 +4471,6 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "open",
  "percent-encoding",
- "qrcodegen",
  "raw-window-handle",
  "regex",
  "reqwest 0.13.5",
@@ -6410,12 +6407,6 @@ name = "pxfm"
 version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
-
-[[package]]
-name = "qrcodegen"
-version = "1.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4339fc7a1021c9c1621d87f5e3505f2805c8c105420ba2f2a4df86814590c142"
 
 [[package]]
 name = "quanta"

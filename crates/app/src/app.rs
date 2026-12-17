@@ -486,17 +486,11 @@ pub struct App {
     rss_dlg: Option<crate::rssdlg::RssWindow>,
     rss_busy: std::collections::HashSet<u64>,
     rss_events: std::sync::Arc<std::sync::Mutex<Vec<RssEvent>>>,
-    /// The remote control (#141): paired phones and computers on the local network.
-    pub remote: Option<mdm_remote::Remote>,
     /// Free space where downloads go, and when it was last looked up (`free_space`).
     free_space: std::sync::Arc<std::sync::Mutex<(Option<Instant>, Option<u64>)>>,
     /// Options → Proxy / Socks → Network adapter (#35): the watch, the route seen last frame, and
     /// the downloads stopped because it changed, to start again when it allows.
     netwatch: crate::netwatch::NetWatch,
-    /// Options → Accounts (#44): the debrid accounts downloads go through, and what they were
-    /// set up from (so they are set up again only when that changes).
-    debrid: mdm_debrid::Debrid,
-    debrid_from: u64,
     route: mdm_engine::Route,
     adapter_paused: Vec<u64>,
     find: Option<crate::find::Find>,
@@ -537,7 +531,7 @@ pub struct App {
     at_login_checked: Option<Instant>,
     exiting: bool,
     /// Run without a window (`--headless`, #157): nothing is shown or asked; what arrives is
-    /// added as the remote control adds it.
+    /// added without a window.
     headless: bool,
     /// Clipboard watching (Options → General): the text last seen (outer None: not looked
     /// yet) and when.
@@ -814,7 +808,7 @@ fn sort_key(it: &Item, col: usize, queued: bool) -> (f64, String) {
         ),
         // Added: the order of addition itself (ids only grow), exact even without a time.
         list::ADDED => (it.id as f64, String::new()),
-        list::SOURCE => (f64::from(u8::from(it.remote.is_some())), String::new()),
+        list::SOURCE => (0.0, String::new()),
         list::PEERS | list::RATIO => (0.0, String::new()),
         _ => (0.0, it.description.to_lowercase()),
     }
@@ -856,7 +850,7 @@ impl App {
         ctx: &egui::Context,
         rt: tokio::runtime::Handle,
         commands: std::sync::mpsc::Receiver<ipc::Incoming>,
-        sink: ipc::Sink,
+        _sink: ipc::Sink,
         loaded: store::Loaded,
         start: crate::Start,
     ) -> Self {
@@ -955,8 +949,6 @@ impl App {
             _ => View::All,
         };
         let show_categories = settings.show_categories;
-        // The remote control (#141): off unless Options → Remote turned it on.
-        let remote = crate::remote::start(&rt, sink, &settings);
         // Started with the session where a window can't be hidden (Wayland, #226): minimized.
         if start == crate::Start::Minimized {
             tracing::info!("started with the session: minimized (a window can't be hidden here)");
@@ -1025,11 +1017,8 @@ impl App {
             rss_dlg: None,
             rss_busy: Default::default(),
             rss_events: Default::default(),
-            remote,
             free_space: Default::default(),
             netwatch: Default::default(),
-            debrid: Default::default(),
-            debrid_from: 0,
             route: mdm_engine::Route::Any,
             adapter_paused: Vec::new(),
             find: None,
@@ -1301,14 +1290,8 @@ impl App {
                     .map_or(String::new(), model::date_text),
                 it.error.clone().unwrap_or_else(|| it.description.clone()),
                 it.added.as_deref().map_or(String::new(), model::date_text),
-                // A torrent through a debrid account is a torrent too (#44).
-                if it.remote.is_some() {
-                    // i18n: where a download comes from: BitTorrent (shown on a small colored label)
-                    "Torrent".into()
-                } else {
-                    // i18n: where a download comes from: a web or FTP server (shown on a small colored label)
-                    "Web".into()
-                },
+                // i18n: where a download comes from: a web or FTP server (shown on a small colored label)
+                "Web".into(),
                 String::new(),
                 String::new(),
             ],
@@ -1379,7 +1362,6 @@ impl App {
             },
         );
         self.name_guessed(id, fi.name_guessed());
-        self.set_direct(id, fi.direct);
         self.selection.set(id);
         if matches!(start, Start::Now) {
             // Later: the answer is closed (its download starts some other time).
@@ -1419,7 +1401,6 @@ impl App {
                 crate::i18n::mark("with Add URL")
             },
         );
-        self.set_direct(id, fi.direct);
         fi.early = Some(id);
         if let Some(k) = fi.take_kept() {
             self.kept_answers.insert(id, k);
@@ -1574,19 +1555,10 @@ impl App {
         item.size = size;
         item.description = description;
         item.login = login;
-        // The browser had started it: the host is already sending the file (#44).
-        item.direct = crate::debrid::browser_started(&context);
         item.context = context;
         self.items.push(item);
         self.dirty = true;
         id
-    }
-
-    /// Download `id` skips the debrid accounts, or goes through them again (#44).
-    fn set_direct(&mut self, id: u64, direct: bool) {
-        if let Some(item) = self.item(id) {
-            item.direct = direct;
-        }
     }
 
     /// Download `id`'s name is only its address's guess (`guessed`): the server names it when
@@ -1601,50 +1573,6 @@ impl App {
     /// everything running stops (its connections were held to the route before, or to none;
     /// sockets that are bound can't leak, this is so they don't wait for a timeout) and the
     /// torrent session with it; what was stopped so starts again once the route lets it.
-    /// Each frame (#44): the debrid accounts set up again when they, or DWNDO's network settings
-    /// (the API calls take the same proxy, DNS and adapter), changed; then the services' host
-    /// lists read, off the window's thread. No account: no request at all.
-    fn debrid_tick(&mut self) {
-        use std::hash::{Hash, Hasher};
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        for a in self.settings.debrid_accounts.iter().filter(|a| a.enabled) {
-            (a.id, a.service, &a.secret).hash(&mut h);
-        }
-        format!("{:?}", crate::settings::own_net().proxy).hash(&mut h);
-        self.settings.dns().hash(&mut h);
-        self.route.hash(&mut h);
-        let from = h.finish();
-        if from == self.debrid_from {
-            return;
-        }
-        self.debrid_from = from;
-        let accounts: Vec<mdm_debrid::Account> = self
-            .settings
-            .debrid_accounts
-            .iter()
-            .filter(|a| a.enabled)
-            .filter_map(crate::settings::DebridAccount::account)
-            .collect();
-        let Ok(http) = crate::debrid::http() else {
-            return;
-        };
-        let any = !accounts.is_empty();
-        self.debrid.set_accounts(accounts, http);
-        if any {
-            let debrid = self.debrid.clone();
-            self.rt.spawn(async move {
-                if let Err(e) = debrid.refresh_hosts().await {
-                    tracing::warn!("debrid host lists: {e:?}");
-                }
-            });
-        }
-    }
-
-    /// Which account downloads go through (#44), for the windows that show and change it.
-    pub fn debrid_route(&self) -> crate::debrid::Route {
-        crate::debrid::Route::new(&self.debrid, &self.settings)
-    }
-
     fn network_adapter_tick(&mut self, ctx: &egui::Context) {
         let route = self.netwatch.route(&self.settings.net_adapter, ctx);
         crate::settings::share_route(route.clone());
@@ -1928,11 +1856,9 @@ impl App {
                     "connection" => 4,
                     "proxy" => 5,
                     "logins" => 6,
-                    "accounts" => 7,
                     "archives" => 10,
                     "sounds" => 8,
                     "regional" => 9,
-                    "remote" | "pair" => 11,
                     _ => 0,
                 };
                 self.run(Cmd::Options, None, ctx);
@@ -1942,12 +1868,8 @@ impl App {
                 if tab == "panels" {
                     self.options = self.options.take().map(|o| o.with_panels());
                 }
-                // A window over a page (screenshots, #192): options:test, options:account.
+                // A window over a page (screenshots, #192): options:test.
                 self.options = self.options.take().map(|o| o.with_window(tab));
-                // Remote → Pair a device... (the docs' screenshots, #141).
-                if tab == "pair" {
-                    self.options = self.options.take().map(|o| o.with_pairing());
-                }
             }
             _ => {}
         }
@@ -1966,7 +1888,7 @@ impl App {
                 self.start_queue(0);
             }
             if cmd.url.is_some() {
-                let answer = self.remote_add(cmd);
+                let answer = self.add_command_silently(cmd);
                 tracing::info!("headless: added: {answer}");
             }
             return;
@@ -2101,15 +2023,11 @@ impl App {
     /// one Options → Sites Logins has for its address, else an FTP address's own (its resume
     /// state keeps the address without the password); the browser's Referer, Cookie,
     /// User-Agent and form (`context`); Options' connections, proxy and User-Agent.
-    ///
-    /// Through the first debrid account whose service takes its host (#44), unless turned off
-    /// or `direct` (`Item::direct`).
     pub fn request_parts(
         &self,
         url: &url::Url,
         login: Option<&(String, String)>,
         context: &ipc::Command,
-        direct: bool,
     ) -> RequestParts {
         let site_login = self.settings.site_login(url);
         let url_login = mdm_engine::ftp::is_ftp(url)
@@ -2136,8 +2054,6 @@ impl App {
             proxy: self.settings.proxy_for(context),
             dns: self.settings.dns(),
             route: self.route.clone(),
-            // Through a debrid account when one takes this host (#44).
-            unlocker: self.debrid_route().unlocker(url, direct),
             global: Some(self.global.clone()),
             host_limits: Some(self.host_limits.clone()),
             ignore_mtime: self.settings.ignore_mtime,
@@ -2213,19 +2129,13 @@ impl App {
             self.dirty = true;
             return;
         }
-        // A torrent through a debrid account (#44).
-        if self.item(id).is_some_and(|i| i.remote.is_some()) {
-            self.start_remote(id, show);
-            return;
-        }
-        let Some((url, login, context, own_limit, checksum, direct)) = self.item(id).map(|i| {
+        let Some((url, login, context, own_limit, checksum)) = self.item(id).map(|i| {
             (
                 i.url.clone(),
                 i.login.clone(),
                 i.context.clone(),
                 i.own_limit,
                 i.checksum.clone(),
-                i.direct,
             )
         }) else {
             return;
@@ -2240,8 +2150,7 @@ impl App {
             self.dirty = true;
             return;
         }
-        let RequestParts { headers, mut opts } =
-            self.request_parts(&url, login.as_ref(), &context, direct);
+        let RequestParts { headers, mut opts } = self.request_parts(&url, login.as_ref(), &context);
         // Download File Info's open answer for it, if it has one (#28); used once.
         let kept = self.kept_answers.remove(&id);
         // The file's own remembered limit, else the Speed Limiter's.
@@ -2786,10 +2695,9 @@ impl App {
             );
             return;
         }
-        let route = self.debrid_route();
         if let Some(item) = self.items.iter().find(|i| i.id == id) {
             self.properties
-                .push(crate::properties::Properties::new(item, route));
+                .push(crate::properties::Properties::new(item));
         }
     }
 
@@ -2799,26 +2707,6 @@ impl App {
         item.description = c.description;
         item.login = c.login;
         item.context.referer = c.referer;
-        // "Through …" changed (#44): the next start goes the new way. The service's link is
-        // dropped from the resume state: directly, it continues from the host's own address;
-        // through the account, from a new link the service gives. The size and validators
-        // still have to match.
-        if let Some(direct) = c.direct {
-            item.direct = direct;
-            let state = mdm_engine::state::state_path(&item.dest);
-            if let Ok(mut saved) = mdm_engine::state::ResumeState::load(&state) {
-                saved.final_url = saved.url.clone();
-                let _ = saved.write(&state);
-            }
-            item.note(if direct {
-                // i18n: event log: File Properties: the download no longer goes through the debrid account
-                crate::i18n::t("Set to download directly, not through the debrid account")
-                    .to_owned()
-            } else {
-                // i18n: event log: File Properties: the download goes through the debrid account again
-                crate::i18n::t("Set to download through the debrid account").to_owned()
-            });
-        }
         if let Some(url) = c.address {
             // Refresh download address: the resume state follows, so the download continues
             // from the new address (its size and validators still have to match).
@@ -3196,51 +3084,6 @@ impl App {
         }
     }
 
-    /// Start (or continue) a torrent through its debrid account (#44).
-    fn start_remote(&mut self, id: u64, show: bool) {
-        let limit = self.settings.speed_limit();
-        let Some((url, spec, own)) = self
-            .item(id)
-            .and_then(|i| Some((i.url.clone(), i.remote.clone()?, i.own_limit)))
-        else {
-            return;
-        };
-        // The files' requests: Options' connections, proxy, DNS and adapter; the service's own
-        // unlocking is the torrent job's (not a host's link).
-        let mut net = self
-            .request_parts(&url, None, &Default::default(), true)
-            .opts;
-        net.speed_limit = own.or(limit);
-        let rt = self.rt.clone();
-        let _guard = rt.enter();
-        let job = mdm_debrid::torrents::RemoteTorrent::start(
-            &self.debrid,
-            mdm_debrid::torrents::Order {
-                account: spec.account,
-                magnet: url,
-                transfer: spec.transfer.clone(),
-                folder: spec.folder.clone(),
-                net,
-                poll: std::time::Duration::from_secs(5),
-            },
-        );
-        let Some(item) = self.item(id) else { return };
-        item.note(if spec.transfer.is_some() {
-            crate::i18n::t("Resumed")
-        } else {
-            crate::i18n::t("Started")
-        });
-        item.live = Some(Live::new(model::Job::Remote(job), item.downloaded));
-        item.status = Status::Downloading;
-        item.error = None;
-        item.last_try = Some(model::now_stamp());
-        self.dirty = true;
-        if show && !self.progress.iter().any(|p| p.id == id) {
-            self.progress
-                .push(Progress::new(id, self.settings.show_complete));
-        }
-    }
-
     /// RSS (#39), every 2 s: what fetches sent back (new articles through the rules), then
     /// the feeds that are due fetched.
     fn rss_tick(&mut self) {
@@ -3344,24 +3187,9 @@ impl App {
     /// off; `query: "list"` gives every download and the total speed, `action` acts on
     /// downloads ([`App::act`]) — only while it is on.
     ///
-    /// A paired device's command (the remote control, #141) is answered while Options → Remote
-    /// is on, whatever the automation API's switch: it may list, add and act, nothing else.
     fn answer(&mut self, cmd: &ipc::Command) -> String {
         use ipc::api::{ApiAnswer, DownloadInfo, ErrorAnswer, ListAnswer, line};
-        if cmd.pair && !cmd.remote {
-            return self.pair_answer();
-        }
-        if cmd.remote {
-            if !self.settings.remote_on {
-                return line(&ErrorAnswer {
-                    error: "the remote control is off".into(),
-                    code: Some("remote-off".into()),
-                });
-            }
-            if cmd.url.is_some() || cmd.torrent_file.is_some() {
-                return self.remote_add(cmd.clone());
-            }
-        } else if let Some(on) = cmd.api {
+        if let Some(on) = cmd.api {
             self.settings.automation_api = on;
             self.dirty = true;
             return line(&ApiAnswer { api: on });
@@ -3404,20 +3232,8 @@ impl App {
                     .map(|i| DownloadInfo {
                         id: i.id,
                         file: i.file_name.clone(),
-                        // A paired device sees no folder of the computer's, nor a password in
-                        // an address.
-                        url: if cmd.remote {
-                            let mut u = i.url.clone();
-                            let _ = u.set_password(None);
-                            u.to_string()
-                        } else {
-                            i.url.to_string()
-                        },
-                        path: if cmd.remote {
-                            String::new()
-                        } else {
-                            i.dest.to_string_lossy().into_owned()
-                        },
+                        url: i.url.to_string(),
+                        path: i.dest.to_string_lossy().into_owned(),
                         status: format!("{:?}", i.status),
                         size: i.size,
                         downloaded: i.downloaded,
@@ -3464,33 +3280,6 @@ impl App {
         }
     }
 
-    /// `{"pair": true}` (`dwndo-cli pair`, #157): a new pairing code, the
-    /// page's addresses and a QR code for a terminal; an error while the remote control is off
-    /// or not listening.
-    pub fn pair_answer(&mut self) -> String {
-        use ipc::api::{ErrorAnswer, PairAnswer, line};
-        let mut urls = self.remote.as_ref().map(|r| r.urls()).unwrap_or_default();
-        // A container knows only its own address: the one people open, when given.
-        if let Some(public) = crate::remote::public_url()
-            && !urls.is_empty()
-        {
-            urls.insert(0, public);
-        }
-        let (Some(remote), Some(first)) = (&self.remote, urls.first()) else {
-            return line(&ErrorAnswer {
-                error: "the remote control isn't listening (Options → Remote)".into(),
-                code: Some("remote-off".into()),
-            });
-        };
-        let code = remote.start_pairing();
-        line(&PairAnswer {
-            qr: crate::remote::qr_text(&format!("{first}#pair={code}")),
-            code,
-            minutes: (mdm_remote::pairing::VALID.as_secs() / 60) as u32,
-            urls,
-        })
-    }
-
     /// Free space where downloads go (General's folder), looked up off this thread at most every
     /// 10 s (a network share can be slow to answer).
     fn free_space(&mut self) -> Option<u64> {
@@ -3516,10 +3305,10 @@ impl App {
         free
     }
 
-    /// A download a paired device sent (#141): an address added as a silent command line's is,
-    /// in the category and queue it chose (by file type, and started now, when it chose none).
-    /// No window opens. Answered with its id.
-    fn remote_add(&mut self, mut cmd: ipc::Command) -> String {
+    /// A download the command line sent without a window (`--headless`, #157): an address added
+    /// as a silent command line's is, in the category and queue it chose (by file type, and
+    /// started now, when it chose none). No window opens. Answered with its id.
+    fn add_command_silently(&mut self, cmd: ipc::Command) -> String {
         use ipc::api::{AddAnswer, ErrorAnswer, line};
         let fail = |code: &str, error: &str| {
             line(&ErrorAnswer {
@@ -3568,7 +3357,6 @@ impl App {
         let category = category.unwrap_or_else(|| Category::of(&name));
         let dir = self.settings.category_dir(category, &self.downloads);
         let dest = mdm_engine::naming::destination(&dir, &name);
-        cmd.remote = false;
         let id = self.push_item(
             url,
             dest,
@@ -3577,8 +3365,8 @@ impl App {
             None,
             None,
             cmd,
-            // i18n: where a download came from (its Properties): a phone or computer paired in Options → Remote
-            crate::i18n::mark("from a paired device"),
+            // i18n: where a download came from (its Properties): an address from the command line
+            crate::i18n::mark("from the command line"),
         );
         self.name_guessed(id, true);
         match queue {
@@ -3661,10 +3449,6 @@ impl App {
         }
         self.settings = new;
         crate::regional::set(&self.settings.regional);
-        // Options → Remote: listening started, stopped or moved.
-        if let Some(r) = &self.remote {
-            r.apply(crate::remote::config(&self.settings));
-        }
         if self.settings.proxy_mode == 2 {
             crate::pacfetch::refresh(&self.settings.proxy_script, &self.rt);
         }
@@ -4207,14 +3991,11 @@ impl App {
             }
             Cmd::Options => {
                 if self.options.is_none() {
-                    self.options = Some(
-                        crate::options::OptionsDialog::new(
-                            &self.settings,
-                            &self.downloads,
-                            self.host_limits.learned(),
-                        )
-                        .with_remote(self.remote.clone()),
-                    );
+                    self.options = Some(crate::options::OptionsDialog::new(
+                        &self.settings,
+                        &self.downloads,
+                        self.host_limits.learned(),
+                    ));
                 } else {
                     dialogs::raise(ctx, dialogs::dialog_viewport("options"));
                 }
@@ -5824,13 +5605,11 @@ impl App {
             self.file_info_waiting.push_back((new, context));
             return;
         }
-        let direct = crate::debrid::browser_started(&context);
-        let request = self.request_parts(&new.url, new.login.as_ref(), &context, direct);
+        let request = self.request_parts(&new.url, new.login.as_ref(), &context);
         let mut fi = FileInfo::new(
             new,
             context,
             request,
-            self.debrid_route(),
             self.downloads.clone(),
             self.settings.category_dirs.clone(),
             &self.rt,
@@ -6416,7 +6195,7 @@ impl App {
                 user_agent: d.user_agent.clone(),
                 ..Default::default()
             };
-            let parts = self.request_parts(&url, None, &context, false);
+            let parts = self.request_parts(&url, None, &context);
             let slot: std::sync::Arc<std::sync::Mutex<Option<_>>> = Default::default();
             let (out, ctx) = (slot.clone(), ctx.clone());
             self.rt.spawn(async move {
@@ -7046,12 +6825,8 @@ impl App {
             match d.show(ctx, &self.downloads) {
                 Outcome::Open => {}
                 Outcome::Closed => {
-                    // Cancel: categories the dialog added, changed or restored are undone, and
-                    // the remote control listens as before Pair a device... moved it.
+                    // Cancel: categories the dialog added, changed or restored are undone.
                     self.settings.publish_categories();
-                    if let Some(r) = &self.remote {
-                        r.apply(crate::remote::config(&self.settings));
-                    }
                     self.options = None;
                 }
                 Outcome::Done(new) => {
@@ -7111,13 +6886,10 @@ impl App {
                 );
                 self.dirty = true;
             }
-            // The address was edited after the early start, or "Download through" changed (#44):
-            // that download is the old one's. It goes; the new one starts early in its turn
-            // (start_early).
+            // The address was edited after the early start: that download is the old one's. It
+            // goes; the new one starts early in its turn (start_early).
             if let Some(id) = fi.early
-                && self
-                    .item(id)
-                    .is_some_and(|i| i.url != fi.url || i.direct != fi.direct)
+                && self.item(id).is_some_and(|i| i.url != fi.url)
             {
                 self.stop(id);
                 self.after_stop.push((id, None));
@@ -7252,7 +7024,6 @@ impl App {
             self.follow_assistive_technology(ctx);
         }
         self.network_adapter_tick(ctx);
-        self.debrid_tick();
         self.poll(ctx);
         // What failed in any window, told here (dialogs::tell).
         if let Some((title, text)) = dialogs::told().pop() {

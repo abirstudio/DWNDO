@@ -34,6 +34,7 @@ pub const SERVICE: &str = "DWNDO";
 pub const REF: &str = "keychain:";
 
 /// Where the secrets are kept, for Options → Accounts.
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kept {
     /// Not known yet: the first look at the keychain is under way.
@@ -261,6 +262,7 @@ impl Vault {
     }
 
     /// Where the secrets are kept (the first call starts looking).
+    #[allow(dead_code)]
     pub fn kept(&self) -> Kept {
         if !self.writes {
             return Kept::Portable;
@@ -273,6 +275,7 @@ impl Vault {
     }
 
     /// The key's reference couldn't be read this session (a locked keyring).
+    #[allow(dead_code)]
     pub fn unread(&self, key: &str) -> bool {
         self.lock().unread.contains_key(key)
     }
@@ -694,10 +697,9 @@ impl Store for Arc<Memory> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::{DebridAccount, Settings};
+    use crate::settings::Settings;
 
     const PROXY: &str = "proxy-s3cret";
-    const TOKEN: &str = "rd-s3cret";
     const SITE: &str = "site-s3cret";
 
     fn vault_on(mem: &Arc<Memory>, scope: &str) -> Arc<Vault> {
@@ -715,12 +717,6 @@ mod tests {
             proxy_host: "10.0.0.1".into(),
             proxy_port: "3128".into(),
             proxy_pass: PROXY.into(),
-            debrid_accounts: vec![DebridAccount {
-                id: 1,
-                user: "me".into(),
-                secret: format!(r#"{{"kind":"token","token":"{TOKEN}"}}"#),
-                ..Default::default()
-            }],
             site_logins: vec![("example.com".into(), "me".into(), SITE.into())],
             ..Default::default()
         }
@@ -752,25 +748,23 @@ mod tests {
             assert_eq!(read(&first), sample());
             assert!(v.pending());
             v.run_once();
-            assert_eq!(v.confirmed(), 3);
-            assert_eq!(mem.entries.lock().unwrap().len(), 3);
+            assert_eq!(v.confirmed(), 2);
+            assert_eq!(mem.entries.lock().unwrap().len(), 2);
             // Now references only.
             let second = on_disk(&loaded);
-            for secret in [PROXY, TOKEN, SITE] {
+            for secret in [PROXY, SITE] {
                 assert!(!second.contains(secret), "{second}");
             }
             assert_eq!(
                 second.matches("keychain:DWNDO-test-unit/aaaa0001/").count(),
-                3,
+                2,
                 "{second}"
             );
-            assert!(second.contains("keychain:DWNDO-test-unit/aaaa0001/debrid/1"));
             assert!(!v.pending());
             // The next session reads them back from the keychain.
             let next = vault_on(&mem, "aaaa0001");
             let again = with_vault(&next, || read(&second));
             assert_eq!(again, sample());
-            assert!(again.debrid_accounts[0].account().is_some());
             // And writes the same references without asking the keychain again.
             let third = with_vault(&next, || on_disk(&again));
             assert_eq!(third, second);
@@ -783,7 +777,6 @@ mod tests {
                 .values()
                 .map(|(l, _)| l.clone())
                 .collect();
-            assert!(labels.iter().any(|l| l.contains("Real-Debrid (me)")));
             assert!(labels.iter().any(|l| l.contains("example.com (me)")));
             assert!(labels.iter().any(|l| l.contains("10.0.0.1:3128")));
         });
@@ -842,8 +835,7 @@ mod tests {
         with_vault(&next, || {
             let loaded = read(&saved);
             assert!(loaded.proxy_pass.is_empty());
-            assert!(loaded.debrid_accounts[0].account().is_none());
-            assert!(next.unread("debrid/1"));
+            assert!(next.unread("proxy"));
             next.run_once();
             assert_eq!(next.kept(), Kept::Locked);
             // Saved again: the same references, and the entries stay.
@@ -853,7 +845,7 @@ mod tests {
             next.run_once();
         });
         *mem.fault.lock().unwrap() = None;
-        assert_eq!(mem.entries.lock().unwrap().len(), 3);
+        assert_eq!(mem.entries.lock().unwrap().len(), 2);
         // Unlocked later: back.
         let later = vault_on(&mem, "aaaa0004");
         assert_eq!(with_vault(&later, || read(&saved)), sample());
@@ -866,11 +858,11 @@ mod tests {
             let mut e = mem.entries.lock().unwrap();
             // Another data folder's (a test copy), and another service's.
             e.insert(
-                ("DWNDO-test-unit".into(), "bbbb0001/debrid/1".into()),
+                ("DWNDO-test-unit".into(), "bbbb0001/old/1".into()),
                 ("x".into(), "other".into()),
             );
             e.insert(
-                ("DWNDO-test-other".into(), "aaaa0005/debrid/1".into()),
+                ("DWNDO-test-other".into(), "aaaa0005/old/1".into()),
                 ("x".into(), "other".into()),
             );
         }
@@ -881,21 +873,25 @@ mod tests {
             let _ = on_disk(&sample());
             v.after_write();
             v.run_once();
-            assert_eq!(mem.entries.lock().unwrap().len(), 5);
-            // The account removed: its entry stays until the list without it is written.
+            assert_eq!(mem.entries.lock().unwrap().len(), 4);
+            // The login removed: its entry stays until the list without it is written.
             let mut less = sample();
-            less.debrid_accounts.clear();
+            less.site_logins.clear();
             let json = on_disk(&less);
-            assert!(!json.contains("debrid/1"));
+            assert_eq!(
+                json.matches("keychain:DWNDO-test-unit/aaaa0005/").count(),
+                1,
+                "{json}"
+            );
             v.run_once();
-            assert_eq!(mem.entries.lock().unwrap().len(), 5);
+            assert_eq!(mem.entries.lock().unwrap().len(), 4);
             v.after_write();
             v.run_once();
             let e = mem.entries.lock().unwrap();
-            assert_eq!(e.len(), 4);
-            assert!(!e.contains_key(&("DWNDO-test-unit".into(), "aaaa0005/debrid/1".into())));
-            assert!(e.contains_key(&("DWNDO-test-unit".into(), "bbbb0001/debrid/1".into())));
-            assert!(e.contains_key(&("DWNDO-test-other".into(), "aaaa0005/debrid/1".into())));
+            assert_eq!(e.len(), 3);
+            assert!(e.contains_key(&("DWNDO-test-unit".into(), "aaaa0005/proxy".into())));
+            assert!(e.contains_key(&("DWNDO-test-unit".into(), "bbbb0001/old/1".into())));
+            assert!(e.contains_key(&("DWNDO-test-other".into(), "aaaa0005/old/1".into())));
         });
     }
 
@@ -917,13 +913,13 @@ mod tests {
             let json = on_disk(&loaded);
             assert_eq!(
                 json.matches("keychain:DWNDO-test-unit/cccc0006/").count(),
-                3
+                2
             );
             copy.after_write();
             copy.run_once();
         });
         // The original's entries are untouched.
-        assert_eq!(mem.entries.lock().unwrap().len(), 6);
+        assert_eq!(mem.entries.lock().unwrap().len(), 4);
     }
 
     #[test]
@@ -982,7 +978,7 @@ mod tests {
             first.run_once();
             on_disk(&sample())
         });
-        assert_eq!(saved.matches(REF).count(), 3);
+        assert_eq!(saved.matches(REF).count(), 2);
         *mem.fault.lock().unwrap() = Some(Fault::Missing);
         let slow = Arc::new(Slow {
             inner: mem.clone(),
@@ -1074,9 +1070,6 @@ mod tests {
                 let _ = on_disk(&sample());
                 v.run_once();
                 let saved = on_disk(&sample());
-                let mut less = sample();
-                less.debrid_accounts.clear();
-                let _ = on_disk(&less);
                 v.after_write();
                 v.run_once();
                 // Locked, then failing writes, then none at all.
@@ -1098,7 +1091,7 @@ mod tests {
         });
         let text = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
         assert!(text.contains("sign-ins:"), "the log was caught: {text}");
-        for secret in [PROXY, TOKEN, SITE] {
+        for secret in [PROXY, SITE] {
             assert!(!text.contains(secret), "{secret} in the log: {text}");
         }
     }

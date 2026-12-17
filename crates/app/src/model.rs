@@ -385,15 +385,6 @@ pub struct Item {
     /// Where its server was, as its last run saw it (#140): Properties shows it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<crate::whereis::Seen>,
-    /// Downloaded directly, never through a debrid account (#44): the user's choice (Download
-    /// File Info, File Properties), or the browser had already started it (the host was sending
-    /// the file). Kept, so a download goes the same way after a restart.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub direct: bool,
-    /// A torrent through a debrid account (#44): its `url` is the magnet link, `dest` its folder
-    /// (or its one file, once known).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub remote: Option<RemoteSpec>,
     #[serde(skip)]
     pub live: Option<Live>,
     /// The engine's last view of this download (segments, connections).
@@ -426,8 +417,8 @@ pub struct PackageTag {
     pub password: Option<String>,
 }
 
-/// What runs a download: the engine (a file), yt-dlp (a video from a page), gallery-dl (an
-/// image gallery, #58), or a debrid account's remote download.
+/// What runs a download: the engine (a file), yt-dlp (a video from a page), or gallery-dl (an
+/// image gallery, #58).
 pub enum Job {
     File(Download),
     Video {
@@ -438,20 +429,6 @@ pub enum Job {
         job: mdm_tools::gallery::GalleryJob,
         url: Url,
     },
-    /// A torrent through a debrid account, then its files over HTTP (#44).
-    Remote(mdm_debrid::torrents::RemoteTorrent),
-}
-
-/// A torrent sent to a debrid account (#44).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RemoteSpec {
-    /// The account it went to (Options → Accounts).
-    pub account: u64,
-    /// The service's id for it, once sent: a restart continues there, nothing is sent twice.
-    #[serde(default)]
-    pub transfer: Option<String>,
-    /// The folder its files go into (a torrent of several files gets its own folder there).
-    pub folder: PathBuf,
 }
 
 /// A gallery download's choice (#58).
@@ -512,7 +489,6 @@ impl Job {
     pub fn snapshot(&self) -> mdm_engine::Snapshot {
         match self {
             Job::File(d) => d.snapshot(),
-            Job::Remote(r) => r.snapshot(),
             Job::Video { job, url } => tool_snapshot(job.progress(), url),
             Job::Gallery { job, url } => tool_snapshot(job.progress(), url),
         }
@@ -523,7 +499,6 @@ impl Job {
             Job::File(d) => d.cancel(),
             Job::Video { job, .. } => job.stop(),
             Job::Gallery { job, .. } => job.stop(),
-            Job::Remote(r) => r.cancel(),
         }
     }
 
@@ -532,7 +507,6 @@ impl Job {
     pub fn set_speed_limit(&self, rate: Option<u64>) {
         match self {
             Job::File(d) => d.set_speed_limit(rate),
-            Job::Remote(r) => r.set_speed_limit(rate),
             Job::Video { .. } | Job::Gallery { .. } => {}
         }
     }
@@ -540,7 +514,7 @@ impl Job {
     pub fn speed_limit(&self) -> Option<u64> {
         match self {
             Job::File(d) => d.speed_limit(),
-            Job::Remote(_) | Job::Video { .. } | Job::Gallery { .. } => None,
+            Job::Video { .. } | Job::Gallery { .. } => None,
         }
     }
 }
@@ -686,8 +660,6 @@ impl Item {
             name_from_url: false,
             package: None,
             server: None,
-            direct: false,
-            remote: None,
             live: None,
             snap: None,
             login: None,
@@ -720,12 +692,6 @@ impl Item {
             return false;
         };
         let s = live.dl.snapshot();
-        // The service's id for a torrent sent to it (#44), kept to continue after a restart.
-        if let (Job::Remote(r), Some(spec)) = (&live.dl, self.remote.as_mut())
-            && spec.transfer.is_none()
-        {
-            spec.transfer = r.transfer();
-        }
         if let Some(server) = &s.server {
             self.server = Some(crate::whereis::Seen::from(server));
         }
@@ -858,33 +824,7 @@ impl Item {
     }
 
     /// The Status column: `13.38%`, `Complete`, `Error`, or blank.
-    /// A torrent at its debrid service (#44), before its files come: "45% at Real-Debrid" (the
-    /// percentage first: the list's Status column is narrow).
-    pub fn at_service(&self) -> Option<String> {
-        let Some(Live {
-            dl: Job::Remote(r), ..
-        }) = &self.live
-        else {
-            return None;
-        };
-        let (service, progress) = r.at_service()?;
-        Some(crate::i18n::fmt(
-            // i18n: a torrent's status while the user's debrid service downloads it, before DWNDO gets its files; {service} the service ("Real-Debrid"), {percent} how far it is ("45%")
-            crate::i18n::t("{percent} at {service}"),
-            &[
-                ("service", service),
-                (
-                    "percent",
-                    &progress.map_or_else(|| "...".to_owned(), |p| percent(p as f64)),
-                ),
-            ],
-        ))
-    }
-
     pub fn status_text(&self) -> String {
-        if let Some(at) = self.at_service() {
-            return at;
-        }
         if self
             .snap
             .as_ref()

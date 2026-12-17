@@ -1,23 +1,15 @@
 //! `dwndo --headless` (#157): DWNDO on a server (a NAS, Docker, Unraid), without a
-//! window. The same app runs (its list, queues, Scheduler, limits, torrents, the automation API
-//! and the remote control), driven by a loop instead of the window's frames; downloads come from
-//! the remote control's page, the browser extension pointed at it, or the command line.
+//! window. The same app runs (its list, queues, Scheduler, limits and the automation API),
+//! driven by a loop instead of the window's frames; downloads come from the command line or
+//! the automation API.
 //!
 //! Settings come from the data folder's list (`downloads.json`, as on a desktop), then from the
 //! environment, then from these flags, which win:
 //!
 //! | Flag | Environment | |
 //! |---|---|---|
-//! | `--data <dir>` | `DWNDO_DATA_DIR` | the data folder (list, settings, certificate, devices) |
+//! | `--data <dir>` | `DWNDO_DATA_DIR` | the data folder (list, settings) |
 //! | `--downloads <dir>` | `DWNDO_DOWNLOADS` | where downloads go (each category's folder inside) |
-//! | `--port <n>` | `DWNDO_REMOTE_PORT` | the remote control's port (8463) |
-//! | `--listen <addr>` | `DWNDO_REMOTE_LISTEN` | where it listens: "" every local network address |
-//! | `--hosts <names>` | `DWNDO_REMOTE_HOSTS` | names besides addresses it answers to (a NAS's) |
-//! | | `DWNDO_REMOTE_URL` | the page's address as people open it (a container's isn't) |
-//!
-//! The remote control is on (that is the point); `DWNDO_REMOTE=off` turns it off. With no device
-//! paired yet, a pairing code is printed at start; `dwndo-cli pair` prints
-//! another.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -75,8 +67,8 @@ pub fn main(args: Vec<String>) -> ExitCode {
         crate::help::COMMIT
     );
 
-    // The command channel (the command line, the automation API) and the remote control send
-    // their commands down one channel; each wakes the loop.
+    // The command channel (the command line, the automation API) sends its commands down one
+    // channel; each wakes the loop.
     let (tx, commands) = std::sync::mpsc::channel();
     let (wake_tx, wake_rx) = std::sync::mpsc::sync_channel::<()>(1);
     let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
@@ -91,25 +83,10 @@ pub fn main(args: Vec<String>) -> ExitCode {
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
     let mut loaded = crate::store::load();
     let s = &mut loaded.settings;
-    s.remote_on = !std::env::var("DWNDO_REMOTE").is_ok_and(|v| v.eq_ignore_ascii_case("off"));
-    if let Some(p) = setting(&args, "port", "DWNDO_REMOTE_PORT") {
-        match p.trim().parse::<u16>() {
-            Ok(p) if p > 0 => s.remote_port = p,
-            _ => {
-                eprintln!("Not a port: {p}");
-                return ExitCode::FAILURE;
-            }
-        }
-    }
-    if let Some(l) = setting(&args, "listen", "DWNDO_REMOTE_LISTEN") {
-        s.remote_listen = l.trim().to_owned();
-    }
     // No one to ask: the language is the system's, and nothing opens a window.
     s.language_asked = true;
     s.show_start_dialog = false;
     s.show_complete = false;
-    let hosts = setting(&args, "hosts", "DWNDO_REMOTE_HOSTS");
-    crate::remote::set_hosts(hosts.as_deref());
     let downloads = setting(&args, "downloads", "DWNDO_DOWNLOADS").map(PathBuf::from);
     if let Some(d) = &downloads
         && let Err(e) = writable(d)
@@ -146,7 +123,6 @@ pub fn main(args: Vec<String>) -> ExitCode {
         crate::Start::Shown,
     )
     .headless(downloads);
-    let mut told = false;
     loop {
         let out = ctx.run_pass(egui::RawInput::default(), |ctx| app.tick(ctx));
         let delay = out
@@ -156,9 +132,6 @@ pub fn main(args: Vec<String>) -> ExitCode {
         // A pass draws nothing: its textures are dropped, not uploaded anywhere.
         let mut out = out;
         out.textures_delta.clear();
-        if !told {
-            told = tell(&mut app);
-        }
         if stop.load(Ordering::SeqCst) || app.wants_exit() {
             break;
         }
@@ -188,59 +161,6 @@ fn not_ours(e: &std::io::Error) -> &'static str {
          as (`mkdir`, then `chown` it or give Docker that user with `--user`)."
     } else {
         ""
-    }
-}
-
-/// Say where the remote control listens, with a pairing code while no device is paired; true
-/// once said (or when it is off).
-fn tell(app: &mut crate::app::App) -> bool {
-    let Some(remote) = app.remote.clone() else {
-        println!("The remote control is off (DWNDO_REMOTE=off).");
-        return true;
-    };
-    match remote.status() {
-        mdm_remote::Status::Off => {
-            println!("The remote control is off (DWNDO_REMOTE=off).");
-            true
-        }
-        mdm_remote::Status::Listening(_) => {
-            let mut urls = remote.urls();
-            if let Some(public) = crate::remote::public_url() {
-                urls.insert(0, public);
-            }
-            println!("The remote control listens at: {}", urls.join("  "));
-            if let Some(fp) = remote.fingerprint() {
-                println!("Its certificate's SHA-256 fingerprint: {fp}");
-            }
-            if remote.devices().is_empty() {
-                let answer: Result<mdm_ipc::api::PairAnswer, _> =
-                    serde_json::from_str(&app.pair_answer());
-                if let Ok(a) = answer {
-                    println!(
-                        "No device is paired yet. Open the address (or scan this) and enter the code {} {} (it works for {} minutes; `dwndo-cli pair` shows a new one):\n{}",
-                        &a.code[..4],
-                        &a.code[4..],
-                        a.minutes,
-                        a.qr
-                    );
-                }
-            }
-            true
-        }
-        mdm_remote::Status::NoAddress => {
-            println!(
-                "The remote control has no local network address to listen on yet; it starts when one comes (--listen chooses one)."
-            );
-            true
-        }
-        mdm_remote::Status::PortInUse(p) => {
-            println!("The port {p} is used by another program: choose another with --port.");
-            true
-        }
-        mdm_remote::Status::Failed(e) => {
-            println!("The remote control could not start: {e}");
-            true
-        }
     }
 }
 

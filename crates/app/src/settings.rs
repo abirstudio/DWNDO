@@ -4,60 +4,6 @@
 use mdm_ipc::capture::host_matches;
 use serde::{Deserialize, Serialize};
 
-/// A debrid service account (#44), as Options → Accounts keeps it.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct DebridAccount {
-    /// Stable, for the order and for errors that name the account.
-    pub id: u64,
-    pub service: mdm_debrid::ServiceKind,
-    pub enabled: bool,
-    /// The account's name at the service, and its state as last read ("premium, 143 days").
-    pub user: String,
-    pub state: String,
-    /// The credential's JSON (`mdm_debrid::Credential`); on disk its keychain reference, or sealed
-    /// (`sealed`, secrets.rs). Never shown, logged or sent anywhere but the service.
-    #[serde(with = "sealed")]
-    pub secret: String,
-}
-
-impl Default for DebridAccount {
-    fn default() -> Self {
-        DebridAccount {
-            id: 0,
-            service: Default::default(),
-            enabled: true,
-            user: String::new(),
-            state: String::new(),
-            secret: String::new(),
-        }
-    }
-}
-
-/// Never the secret, even in a debug dump.
-impl std::fmt::Debug for DebridAccount {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DebridAccount")
-            .field("id", &self.id)
-            .field("service", &self.service)
-            .field("user", &self.user)
-            .finish_non_exhaustive()
-    }
-}
-
-impl DebridAccount {
-    /// For `mdm_debrid`: None when its secret can't be read (signed out, or sealed for another
-    /// Windows account).
-    pub fn account(&self) -> Option<mdm_debrid::Account> {
-        let credential = serde_json::from_str(&self.secret).ok()?;
-        Some(mdm_debrid::Account {
-            id: self.id,
-            service: self.service,
-            credential,
-        })
-    }
-}
-
 /// Current settings schema. 2: v2 slim core (removed features drop out, theme/motion keys added).
 pub const SCHEMA: u32 = 2;
 
@@ -230,23 +176,11 @@ pub struct Settings {
     /// Windows account (`sealed_logins`).
     #[serde(with = "sealed_logins")]
     pub site_logins: Vec<(String, String, String)>,
-    /// Options → Accounts (#44): debrid service accounts, in the order they are asked.
-    pub debrid_accounts: Vec<DebridAccount>,
-    /// "Download supported file-host links through these accounts".
-    pub debrid_on: bool,
     /// Sounds: download complete, download failed, queue started, queue stopped/finished.
     pub sounds: [(bool, String); 4],
     /// The local automation API (beyond IDM): status queries over the command channel. Off by
     /// default; `dwndo-cli api on` turns it on.
     pub automation_api: bool,
-    /// Options → Remote (#141, beyond IDM): paired phones and computers on the local network
-    /// add and control downloads (crates/remote). Off by default.
-    pub remote_on: bool,
-    /// Its port.
-    pub remote_port: u16,
-    /// Where it listens: "" every local network address, `127.0.0.1` this computer only, or
-    /// one address (`mdm_remote::addrs::chosen`).
-    pub remote_listen: String,
     /// Help: look for a newer release once a week (D-020; its switch is in Check for updates:
     /// Options → General has no free row in IDM's layout).
     pub update_check: bool,
@@ -399,13 +333,8 @@ impl Default for Settings {
             net_adapter: String::new(),
             ftp_passive: true,
             site_logins: Vec::new(),
-            debrid_accounts: Vec::new(),
-            debrid_on: true,
             sounds: Default::default(),
             automation_api: false,
-            remote_on: false,
-            remote_port: mdm_remote::PORT,
-            remote_listen: String::new(),
             update_check: true,
             update_checked: 0,
             custom_categories: Vec::new(),
@@ -459,13 +388,6 @@ impl Settings {
             },
             &self.proxy_pass,
         );
-        for (a, d) in self.debrid_accounts.iter().zip(&mut disk.debrid_accounts) {
-            d.secret = kept(
-                format!("debrid/{}", a.id),
-                &|| format!("DWNDO: {} ({})", a.service.name(), a.user),
-                &a.secret,
-            );
-        }
         for ((site, user, pw), d) in self.site_logins.iter().zip(&mut disk.site_logins) {
             d.2 = kept(
                 format!(
@@ -1049,7 +971,7 @@ mod sealed_logins {
     }
 }
 
-/// One secret on disk (the proxy's password, a debrid account's credential, #44). In the
+/// One secret on disk (the proxy's password, site logins). In the
 /// system's keychain once it holds it: the settings then keep its reference (secrets.rs,
 /// `keychain:…`, written by [`Settings::for_disk`]). Until then, and where no keychain is used:
 /// Windows seals it with DPAPI, for this account on this computer; Linux and macOS keep it as it
@@ -1128,36 +1050,25 @@ pub(crate) mod sealed {
     #[cfg(test)]
     mod tests {
         #[test]
-        fn the_proxy_password_and_debrid_secrets_are_sealed_on_disk() {
+        fn the_proxy_password_is_sealed_on_disk() {
             let s = crate::settings::Settings {
                 proxy_pass: "proxy-s3cret".into(),
-                debrid_accounts: vec![crate::settings::DebridAccount {
-                    id: 1,
-                    user: "me".into(),
-                    secret: r#"{"kind":"token","token":"rd-s3cret"}"#.into(),
-                    ..Default::default()
-                }],
                 ..Default::default()
             };
             let json = serde_json::to_string(&s).unwrap();
             if cfg!(windows) {
-                assert!(!json.contains("proxy-s3cret") && !json.contains("rd-s3cret"));
+                assert!(!json.contains("proxy-s3cret"));
             }
             let back: crate::settings::Settings = serde_json::from_str(&json).unwrap();
             assert_eq!(back.proxy_pass, "proxy-s3cret");
-            assert!(back.debrid_accounts[0].account().is_some());
-            // Never in a debug dump either.
-            assert!(!format!("{:?}", back.debrid_accounts).contains("rd-s3cret"));
-            // A plain password from before still reads; a secret sealed elsewhere reads as none
-            // (signed out).
+            // A plain password from before still reads; a secret sealed elsewhere reads as none.
             let old: crate::settings::Settings =
                 serde_json::from_value(serde_json::json!({ "proxy_pass": "plain" })).unwrap();
             assert_eq!(old.proxy_pass, "plain");
             if cfg!(windows) {
-                let foreign =
-                    serde_json::json!({ "debrid_accounts": [{ "id": 2, "secret": "dpapi:AAAA" }] });
+                let foreign = serde_json::json!({ "proxy_pass": "dpapi:AAAA" });
                 let s: crate::settings::Settings = serde_json::from_value(foreign).unwrap();
-                assert!(s.debrid_accounts[0].account().is_none());
+                assert!(s.proxy_pass.is_empty());
             }
         }
 

@@ -8,7 +8,6 @@ mod chrome;
 mod countries;
 mod crash;
 mod crashui;
-mod debrid;
 mod derive;
 mod dialogs;
 mod droptarget;
@@ -39,7 +38,6 @@ mod properties;
 mod queue;
 mod quota;
 mod regional;
-mod remote;
 mod renderer;
 mod rss;
 mod rssdlg;
@@ -212,8 +210,7 @@ fn main() -> std::process::ExitCode {
         // or a pipe. On Linux and macOS the launcher became this process, terminal and all.
         #[cfg(windows)]
         win32::cli_console(cli.launcher);
-        // Downloads go through the debrid accounts of Options → Accounts (#44).
-        return mdm_cli::main_with(cli.args, Some(&debrid::CliAccounts));
+        return mdm_cli::main(cli.args);
     }
     // The Windows uninstaller, when the user chose to remove the data too: DWNDO's sign-ins leave
     // the system's keychain with it (#44).
