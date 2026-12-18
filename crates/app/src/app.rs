@@ -137,8 +137,6 @@ enum Cmd {
     RefreshAddress,
     /// Right-click → Verify checksum… (beyond IDM).
     VerifyChecksum,
-    /// Right-click → Extract (beyond IDM, #37): a finished archive, into its folder.
-    Extract,
     /// Downloads → Find (Ctrl-F) / Find Next (F3).
     Find,
     FindNext,
@@ -428,8 +426,6 @@ pub struct App {
     queue_pick: Option<(Vec<u64>, dialogs::QueuePick)>,
     /// When `follow_assistive_technology` last asked (#131).
     assistive_checked: Option<Instant>,
-    /// Archives extracted when their download completes (#37).
-    extracts: crate::extractq::Extracts,
     /// Add category / Properties from the Categories tree.
     category_dlg: Option<crate::categories::CategoryDialog>,
     /// The category dialog was opened by Download File Info's "+" (its result is picked there).
@@ -905,7 +901,6 @@ impl App {
             category_dlg: None,
             category_for_file_info: false,
             assistive_checked: None,
-            extracts: Default::default(),
             queue_pick: None,
             drop_target: None,
             drops: Default::default(),
@@ -1170,12 +1165,7 @@ impl App {
                 it.file_name.clone(),
                 String::new(),
                 it.size.map_or(String::new(), model::size_list),
-                if self.extracts.extracting(it.id) {
-                    // i18n: a download's status: its archive is being extracted (#37)
-                    crate::i18n::t("Extracting...").to_owned()
-                } else {
-                    it.status_text()
-                },
+                it.status_text(),
                 it.time_left(),
                 if it.live.is_some() {
                     model::rate(it.rate())
@@ -1673,21 +1663,9 @@ impl App {
                     self.open_popup(Popup::Item(Some(id)), egui::pos2(360.0, 220.0));
                 }
             }
-            // A finished archive's right-click menu (Extract, #37), for screenshots.
             "context" => {
-                let archive = self
-                    .items
-                    .iter()
-                    .rev()
-                    .find(|i| {
-                        i.status == Status::Complete
-                            && crate::extractq::archive_name(&i.file_name)
-                            && mdm_extract::volume_key(&i.file_name).is_none_or(|v| v.is_first())
-                    })
-                    .or(self.items.last())
-                    .map(|i| i.id);
                 self.open_menu = None;
-                if let Some(id) = archive {
+                if let Some(id) = self.items.last().map(|i| i.id) {
                     self.selection.set(id);
                     self.open_popup(Popup::Item(Some(id)), egui::pos2(360.0, 220.0));
                 }
@@ -1700,7 +1678,6 @@ impl App {
                     "connection" => 4,
                     "proxy" => 5,
                     "logins" => 6,
-                    "archives" => 10,
                     "sounds" => 8,
                     "regional" => 9,
                     _ => 0,
@@ -2041,7 +2018,6 @@ impl App {
     /// so Delete can be pressed again.
     fn remove_downloads(&mut self, ids: &[u64], files: bool) {
         let before = self.shown_ids();
-        self.extracts.forget(ids);
         for id in ids {
             self.remove_download(*id, files);
         }
@@ -3335,14 +3311,6 @@ impl App {
                     self.properties(id);
                 }
             }
-            Cmd::Extract => {
-                // Every chosen archive (a split one once, from whichever volume).
-                for id in self.targets(target) {
-                    if let Some(i) = self.items.iter().find(|i| i.id == id) {
-                        self.extracts.offer(i, &self.items, &self.settings, true);
-                    }
-                }
-            }
             Cmd::VerifyChecksum => {
                 if let Some(id) = target
                     && !self.checksums.iter().any(|c| c.id == id)
@@ -3564,15 +3532,10 @@ impl App {
         }
         for id in &finished {
             self.failures.remove(id);
-            // Its archive, when it is to be extracted and its last volume is in (#37).
-            self.extracts.finished(*id, &self.items, &self.settings);
             // Finished files leave download queues (synchronization queues keep them).
             for q in self.queues.iter_mut().filter(|q| !q.sync) {
                 q.items.retain(|x| x != id);
             }
-        }
-        if self.extracts.poll(&mut self.items, ctx) {
-            self.dirty = true;
         }
         self.tick_queues();
         // A download started early behind Download File Info stays quiet until the dialog's
@@ -4131,9 +4094,6 @@ impl App {
         // Several selected: enabled when one of them can go; the others are said to stay (#333).
         let movable = chosen.iter().any(|i| can_move(i));
         let redo = it.is_some_and(|i| self.can_redownload(i.id));
-        let extractable = chosen.iter().any(|i| {
-            i.status == Status::Complete && crate::extractq::archive_name(&i.file_name)
-        });
         let entries = vec![
             // i18n: verb: opens the downloaded file
             I("Open", Cmd::Open, done, false),
@@ -4155,8 +4115,6 @@ impl App {
                 false,
             ),
             I("Verify checksum...", Cmd::VerifyChecksum, sel, false),
-            // i18n: verb: unpack the downloaded archive (zip, 7z, rar) into its folder
-            I("Extract", Cmd::Extract, extractable, false),
             Sep,
             // i18n: verb: removes the download from the list
             I("Remove", Cmd::Remove, any_idle, false),
@@ -5706,18 +5664,6 @@ impl App {
                 }
             }
         }
-        if let Some(d) = &mut self.extracts.needs_7zip
-            && !matches!(d.show(ctx), Outcome::Open)
-        {
-            self.extracts.needs_7zip = None;
-        }
-        if let Some(d) = &mut self.extracts.ask {
-            match d.show(ctx) {
-                Outcome::Open => {}
-                Outcome::Closed => self.extracts.answer(None),
-                Outcome::Done(pw) => self.extracts.answer(pw),
-            }
-        }
         if let Some(d) = &mut self.category_dlg {
             match d.show(ctx, &crate::categories::names()) {
                 Outcome::Open => {}
@@ -6302,8 +6248,6 @@ impl App {
 
 impl Drop for App {
     fn drop(&mut self) {
-        // An archive being extracted stops; its staging folder goes with it.
-        self.extracts.stop();
         // No wake for a queue DWNDO won't be there to start (Linux's alarm would outlive it).
         self.wake.clear();
         self.keep_unseen();

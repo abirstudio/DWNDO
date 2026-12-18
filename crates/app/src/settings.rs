@@ -188,14 +188,6 @@ pub struct Settings {
     /// Tasks → Show drop target: shown, and where (screen, logical points).
     pub drop_target: bool,
     pub drop_target_pos: Option<(i32, i32)>,
-    /// Options → Archives (#37): extract an archive when its download completes. Off, as a
-    /// browser leaves archives alone.
-    pub extract_auto: bool,
-    /// Then move the archive (every volume of it) to the Recycle Bin (the Trash). Off.
-    pub extract_delete: bool,
-    /// Into a folder named after the archive: 0 when it holds several things at its top (smart),
-    /// 1 always, 2 never.
-    pub extract_subfolder: u8,
 }
 
 /// Options → File types defaults (IDM 6.42), shared with the browser host (mdm_ipc::capture).
@@ -318,9 +310,6 @@ impl Default for Settings {
             builtin_categories: Vec::new(),
             drop_target: false,
             drop_target_pos: None,
-            extract_auto: false,
-            extract_delete: false,
-            extract_subfolder: 0,
         }
     }
 }
@@ -375,15 +364,6 @@ impl Settings {
         }
         pass.finish();
         disk
-    }
-
-    /// Options → Archives' folder choice, for mdm-extract.
-    pub fn extract_into(&self) -> mdm_extract::Subfolder {
-        match self.extract_subfolder {
-            1 => mdm_extract::Subfolder::Always,
-            2 => mdm_extract::Subfolder::Never,
-            _ => mdm_extract::Subfolder::Smart,
-        }
     }
 }
 

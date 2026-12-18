@@ -13,7 +13,6 @@ mod dialogs;
 mod droptarget;
 mod errors;
 mod extension;
-mod extractq;
 mod fileicons;
 mod find;
 mod headless;

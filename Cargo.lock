@@ -4460,7 +4460,6 @@ dependencies = [
  "mdm-cli",
  "mdm-crash",
  "mdm-engine",
- "mdm-extract",
  "mdm-geo",
  "mdm-ipc",
  "mdm-labserver",

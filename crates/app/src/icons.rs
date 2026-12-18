@@ -30,7 +30,6 @@ pub enum Icon {
     PageLogins,
     PageSounds,
     PageRegional,
-    PageArchives,
 }
 
 impl Icon {
@@ -123,11 +122,6 @@ impl Icon {
                 r#"<path d="M21 7.338V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h2.338"/>"#,
                 r#"<path d="M3 9h5.859"/><circle cx="16" cy="16" r="6"/>"#,
             ),
-            // Lucide "package".
-            Icon::PageArchives => concat!(
-                r#"<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/>"#,
-                r#"<path d="M12 22V12"/><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7"/><path d="m7.5 4.27 9 5.15"/>"#,
-            ),
             Icon::PageSounds => concat!(
                 r#"<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/>"#,
                 r#"<path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/>"#,
@@ -154,7 +148,6 @@ impl Icon {
             Icon::PageLogins => ("#d9a514", "#9a7b2e"),
             Icon::PageSounds => ("#8a5fd0", "#d05f9a"),
             Icon::PageRegional => ("#2f7fcf", "#3fa864"),
-            Icon::PageArchives => ("#c77a12", "#8a5fd0"),
         }
     }
 
@@ -180,7 +173,6 @@ impl Icon {
             Icon::PageLogins => "page-logins",
             Icon::PageSounds => "page-sounds",
             Icon::PageRegional => "page-regional",
-            Icon::PageArchives => "page-archives",
         }
     }
 
