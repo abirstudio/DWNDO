@@ -162,15 +162,7 @@ impl Properties {
             .and_then(|s| s.server.as_ref())
             .map(crate::whereis::Seen::from)
             .or_else(|| item.server.clone());
-        if item.video.is_some() || item.gallery.is_some() {
-            // i18n: Properties, where a download's server is: a video or a gallery has no single server of DWNDO's own
-            fit(
-                ui,
-                col,
-                128.0,
-                crate::i18n::t("not one server (peers, or a helper's)"),
-            );
-        } else if seen.is_some() {
+        if seen.is_some() {
             crate::whereis::line(
                 ui,
                 o.x + col,

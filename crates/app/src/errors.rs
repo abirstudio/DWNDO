@@ -219,47 +219,9 @@ pub fn adapter(e: &mdm_engine::NetError) -> String {
             &[("adapter", label)],
         ),
         N::NotSupported { label, what } => fmt(
-            // i18n: an error: {what} (e.g. "ftps://", "Video pages (yt-dlp)") can't be held to the chosen network adapter yet, so it isn't sent; {adapter} its name
+            // i18n: an error: {what} (e.g. "ftps://") can't be held to the chosen network adapter yet, so it isn't sent; {adapter} its name
             t("{what} can't go through a chosen network adapter ({adapter}) yet"),
             &[("what", &ltr(what)), ("adapter", label)],
-        ),
-    }
-}
-
-/// Why yt-dlp or ffmpeg couldn't be installed, in the interface language (mdm-tools words its
-/// errors in English, for the command line). File and build names stay as they are.
-pub fn tools(e: &mdm_tools::Error) -> String {
-    use mdm_tools::Error as E;
-    match e {
-        E::Http(e) => http(e),
-        // i18n: error installing yt-dlp or ffmpeg; {error} = the system's reason
-        E::Io(e) => fmt(
-            t("its files could not be written: {error}"),
-            &[("error", &e.to_string())],
-        ),
-        E::BadSignature => {
-            t("the release's checksum list is not signed by its publisher's key").to_owned()
-        }
-        E::BadChecksum => t("the downloaded program doesn't match its signed checksum").to_owned(),
-        // i18n: error installing yt-dlp or ffmpeg; {what} = what its release lacks (a file name, or e.g. "LGPL Windows build")
-        E::Missing(what) => fmt(t("the release has no {what}"), &[("what", &ltr(what))]),
-        // i18n: error installing yt-dlp or ffmpeg; {detail} = the technical detail, in English
-        E::BadRelease(detail) => fmt(
-            t("its release information is not as expected: {detail}"),
-            &[("detail", detail)],
-        ),
-        E::Download(text) => text.clone(),
-        E::Adapter(e) => adapter(e),
-        // i18n: error: a program chosen as yt-dlp or ffmpeg didn't answer as one; {name} = yt-dlp or ffmpeg
-        E::NotTheProgram(name) => fmt(t("this program isn't {name}"), &[("name", name)]),
-        E::TooOld {
-            name,
-            version,
-            oldest,
-        } => fmt(
-            // i18n: error: a program chosen as a helper is too old; {name} = gallery-dl, {version} = its version, {oldest} = the oldest one DWNDO can use
-            t("{name} {version} is too old: DWNDO needs {oldest} or newer"),
-            &[("name", name), ("version", version), ("oldest", oldest)],
         ),
     }
 }

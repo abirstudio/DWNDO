@@ -845,12 +845,11 @@ fn status_page(ui: &Ui, o: Pos2, item: &Item, snap: Option<&Snapshot>, frac: f64
     };
     let status = match item.status {
         Status::Downloading => {
-            // A video (yt-dlp) has no engine connections: data arriving is the sign.
             let receiving = snap.is_some_and(|s| {
                 s.connections
                     .iter()
                     .any(|c| matches!(c.status, ConnStatus::Receiving))
-            }) || (item.video.is_some() && item.rate() > 0.0);
+            });
             if receiving {
                 crate::i18n::t("Receiving data...")
             } else {
@@ -963,25 +962,22 @@ fn status_page(ui: &Ui, o: Pos2, item: &Item, snap: Option<&Snapshot>, frac: f64
         };
         fit(label, vx, base, &value, vc);
     }
-    // Where its server is (#140): a file download's (a video or a gallery has no
-    // single server of DWNDO's own). As the running download sees it, else as its last run did.
-    if item.video.is_none() && item.gallery.is_none() {
-        // i18n: label before where a download's server is (its country and round trip)
-        let label = crate::i18n::t("Server");
-        text(p, o.x + 33.0, o.y + 161.0, label, winui::TEXT());
-        let seen = snap
-            .and_then(|s| s.server.as_ref())
-            .map(crate::whereis::Seen::from)
-            .or_else(|| item.server.clone());
-        crate::whereis::line(
-            ui,
-            o.x + column.max(33.0 + winui::text_width(p, label).ceil() + 6.0),
-            o.y + 161.0,
-            o.x + PAGE_TEXT_RIGHT,
-            seen.as_ref(),
-            &format!("progress-{}", item.id),
-        );
-    }
+    // Where its server is (#140): as the running download sees it, else as its last run did.
+    // i18n: label before where a download's server is (its country and round trip)
+    let label = crate::i18n::t("Server");
+    text(p, o.x + 33.0, o.y + 161.0, label, winui::TEXT());
+    let seen = snap
+        .and_then(|s| s.server.as_ref())
+        .map(crate::whereis::Seen::from)
+        .or_else(|| item.server.clone());
+    crate::whereis::line(
+        ui,
+        o.x + column.max(33.0 + winui::text_width(p, label).ceil() + 6.0),
+        o.y + 161.0,
+        o.x + PAGE_TEXT_RIGHT,
+        seen.as_ref(),
+        &format!("progress-{}", item.id),
+    );
 }
 
 /// The custom-drawn segment bar (spec "Segment bar"): 13-row gradients, red start columns.

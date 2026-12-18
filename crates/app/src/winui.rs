@@ -2813,7 +2813,7 @@ pub fn button(
 /// side, with room before it) to fit its translated `label` whole, with the room [`button`]
 /// keeps inside the border, at most to `max_width`. English labels fit IDM's buttons, so
 /// English never changes; a label that would still not fit ends in "..." and shows whole on
-/// hover, as on every button. (A row of buttons: [`buttons_from_left`], [`buttons_to_right`].)
+/// hover, as on every button. (A row of buttons: [`buttons_to_right`].)
 pub fn button_rect_for(p: &Painter, rc: Rect, label: &str, max_width: f32) -> Rect {
     let w = button_fit_width(p, label, rc.width(), max_width);
     // Widened in English, where its right edge stays; on screen in RTL its left edge stays and
@@ -2910,31 +2910,8 @@ fn label_width(p: &Painter, label: &str, english: f32) -> f32 {
     }
 }
 
-/// A row of [`button`]s laid out for their translated labels, `gap` apart, the first starting
-/// at English x `left`: each `(label, English width)` as wide as [`button_fit_width`] says (at
-/// most `max`). Their English (x, width) in the order given, for [`r`]; in English every button
-/// keeps its place.
-pub fn buttons_from_left(
-    p: &Painter,
-    left: f32,
-    gap: f32,
-    buttons: &[(&str, f32)],
-    max: f32,
-) -> Vec<(f32, f32)> {
-    let mut x = left;
-    buttons
-        .iter()
-        .map(|(label, min)| {
-            let w = button_fit_width(p, label, *min, max);
-            let at = (x, w);
-            x += w + gap;
-            at
-        })
-        .collect()
-}
-
-/// [`buttons_from_left`] for a row that ends at English x `right` (the last button's right
-/// edge): it grows to the left.
+/// A row of [`button`]s that ends at English x `right` (the last button's right edge): it grows
+/// to the left.
 pub fn buttons_to_right(
     p: &Painter,
     right: f32,
@@ -4369,48 +4346,6 @@ pub fn check_box_glyph(p: &Painter, rc: Rect, checked: bool, state: State) {
     }
 }
 
-/// A Windows 11 check box that is partly ticked (a folder with some of its files chosen): the
-/// accent box with a dash, as Windows draws it (a square sat on the unticked box before).
-pub fn check_box_mixed(p: &Painter, rc: Rect, state: State) {
-    p.rect_filled(
-        rc,
-        crate::theme::metrics().check_radius,
-        fluent_accent(state),
-    );
-    let y = rc.center().y.floor() + 0.5;
-    p.line_segment(
-        [pos2(rc.left() + 3.0, y), pos2(rc.right() - 3.0, y)],
-        Stroke::new(1.4, fluent_mark()),
-    );
-}
-
-/// A row's check box ([`row_check`] at English `glyph`) shown partly ticked: a folder or a
-/// package with only some of its files chosen.
-pub fn row_check_mixed(p: &Painter, glyph: Pos2) {
-    check_box_mixed(
-        p,
-        rect(Rect::from_min_size(glyph, vec2(13.0, 13.0))),
-        State::Normal,
-    );
-}
-
-/// A tree row's expander at English point `at`: ▸ when closed (pointing into the row: ◂ in
-/// RTL), ▾ when open (Add torrent's folders, Link grabber's packages).
-pub fn tree_expander(p: &Painter, at: Pos2, open: bool) {
-    let c = MUTED();
-    let pts = if open {
-        vec![at, pos2(at.x + 8.0, at.y), pos2(at.x + 4.0, at.y + 5.0)]
-    } else {
-        vec![
-            pos2(at.x + 2.0, at.y - 1.0),
-            pos2(at.x + 7.0, at.y + 3.5),
-            pos2(at.x + 2.0, at.y + 8.0),
-        ]
-    };
-    let pts = pts.into_iter().map(|q| pos2(mx(q.x), q.y)).collect();
-    p.add(egui::Shape::convex_polygon(pts, c, Stroke::NONE));
-}
-
 /// A checked Windows 11 check box's or radio's accent in `state`: lighter under the pointer,
 /// lighter still while pressed, grey when disabled.
 fn fluent_accent(state: State) -> Color32 {
@@ -4615,14 +4550,6 @@ pub fn auto_repeat(ui: &Ui, resp: &Response) -> bool {
 /// (the full translated label, "&" taken out), whether it can be used, and for a check box,
 /// radio button, tab or list row whether it is on. Our controls are painted by hand, so egui
 /// can't tell otherwise. Call right after the control's `interact`, before any tooltip.
-/// A line of text a window paints (a status, an error) made readable too: a screen reader and UI
-/// Automation find it as static text at `rc`, by `salt`, with `text` as it reads (no mnemonic).
-pub fn readable(ui: &Ui, rc: Rect, salt: impl std::hash::Hash + std::fmt::Debug, text: &str) {
-    let resp = ui.interact(rc, widget_id(ui, ("readable", salt)), Sense::hover());
-    let text = text.to_owned();
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &text));
-}
-
 pub fn expose(resp: &Response, role: egui::Role, label: &str, enabled: bool, on: Option<bool>) {
     let name = label
         .replace("&&", "\u{1}")
@@ -5243,27 +5170,6 @@ pub fn dropdown_frame_light(p: &Painter, rc: Rect, state: State) {
 /// The accent (Windows' blue): borders of open and focused controls.
 pub fn accent() -> Color32 {
     crate::theme::colors().accent
-}
-
-/// A turning ring: the loading sign while something is fetched (video and playlist dialogs).
-pub(crate) fn spinner(ui: &Ui, center: Pos2, radius: f32) {
-    let t = ui.input(|i| i.time) as f32;
-    let start = t * 5.0;
-    let n = 24;
-    let points: Vec<Pos2> = (0..=n)
-        .map(|k| {
-            let a = start + k as f32 / n as f32 * std::f32::consts::PI * 1.5;
-            pos2(center.x + radius * a.cos(), center.y + radius * a.sin())
-        })
-        .collect();
-    let p = ui.painter();
-    p.circle_stroke(
-        center,
-        radius,
-        Stroke::new(2.0, crate::theme::colors().table_line),
-    );
-    p.line(points, Stroke::new(2.0, accent()));
-    ui.ctx().request_repaint();
 }
 
 /// Light drop-down list (CBS_DROPDOWNLIST): the chosen item and a chevron; a click opens the
@@ -6265,15 +6171,11 @@ mod tests {
     #[test]
     fn a_row_of_buttons_widens_for_long_labels_only() {
         with_painter(|p| {
-            // Short labels keep their English places (Download video's bottom row).
+            // Short labels keep their English places.
             let row = [("Later", 73.0), ("Cancel", 73.0)];
             assert_eq!(
                 buttons_to_right(p, 489.0, 8.0, &row, 160.0),
                 vec![(335.0, 73.0), (416.0, 73.0)]
-            );
-            assert_eq!(
-                buttons_from_left(p, 11.0, 8.0, &row, 160.0),
-                vec![(11.0, 73.0), (92.0, 73.0)]
             );
             // A long one is as wide as its text and the room inside the border, up to the most
             // allowed; the row keeps its end and its gaps.
@@ -6283,8 +6185,6 @@ mod tests {
             let placed = buttons_to_right(p, 489.0, 8.0, &row, 400.0);
             assert_eq!(placed[0], (489.0 - 73.0 - 8.0 - want, want));
             assert_eq!(placed[1], (416.0, 73.0));
-            let placed = buttons_from_left(p, 11.0, 8.0, &row, 400.0);
-            assert_eq!(placed[1].0, 11.0 + want + 8.0);
             assert_eq!(buttons_to_right(p, 489.0, 8.0, &row, 120.0)[0].1, 120.0);
             // Its label then fits whole (no "...").
             let rc = Rect::from_min_size(pos2(0.0, 0.0), vec2(want, 21.0));
@@ -6399,9 +6299,9 @@ mod tests {
     #[test]
     fn a_label_that_fits_keeps_its_button_as_it_is() {
         with_painter(|p| {
-            // Whole with less than the usual room around it (Download a gallery's English
-            // Install button): not widened, alone or in a row.
-            let label = "Install gallery-dl";
+            // Whole with less than the usual room around it (a tight button): not widened, alone
+            // or in a row.
+            let label = "Install something";
             let text = text_width(p, label);
             let tight = (text + 6.0).ceil();
             assert_eq!(button_fit_width(p, label, tight, 300.0), tight);

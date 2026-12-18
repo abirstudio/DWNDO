@@ -18,8 +18,6 @@ use egui::{Color32, ImageSource, Painter, Rect, Ui, pos2};
 pub enum Kind<'a> {
     /// A file, by its name (the extension decides; case doesn't matter).
     File(&'a str),
-    /// A folder (a torrent's folder, a tree's branch).
-    Folder,
     /// An open folder (Download complete's: the file is in it). Windows has its own; elsewhere
     /// the theme's "folder-open", else its folder.
     FolderOpen,
@@ -29,6 +27,7 @@ pub enum Kind<'a> {
 /// without one).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum What {
+    #[allow(dead_code)]
     Folder,
     FolderOpen,
     File(Option<String>),
@@ -37,7 +36,6 @@ pub enum What {
 impl What {
     pub fn of(kind: Kind) -> Self {
         match kind {
-            Kind::Folder => What::Folder,
             Kind::FolderOpen => What::FolderOpen,
             Kind::File(name) => What::File(extension(name)),
         }

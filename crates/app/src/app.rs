@@ -73,11 +73,8 @@ enum Cmd {
     /// Tasks → Show drop target (shown / hidden); the drop target's Show main window.
     ToggleDropTarget,
     ShowMain,
-    /// Tasks → Export / Import (D-021): IDM's export file (.ef2) or a text file.
+    /// Tasks → Export (D-021): IDM's export file (.ef2) or a text file.
     Export {
-        ef2: bool,
-    },
-    Import {
         ef2: bool,
     },
     /// Download again from the start (File menu, right-click), after asking.
@@ -136,8 +133,6 @@ enum Cmd {
     Options,
     /// File → Add batch download (true: from the clipboard).
     Batch(bool),
-    /// Tasks → Download video from a page… (yt-dlp, M9).
-    VideoPage,
     /// Tasks → RSS feeds…, #39: true opens it on its Download rules tab.
     RssFeeds(bool),
     /// Right-click → Refresh download address: open the source page, edit the address.
@@ -146,8 +141,6 @@ enum Cmd {
     VerifyChecksum,
     /// Right-click → Extract (beyond IDM, #37): a finished archive, into its folder.
     Extract,
-    /// Tasks → Link grabber… (#37): the window, empty (links pasted in) or as it is.
-    LinkGrabber,
     /// Downloads → Find (Ctrl-F) / Find Next (F3).
     Find,
     FindNext,
@@ -255,33 +248,16 @@ fn place_to_take(item: &Item, items: &[Item]) -> Option<PathBuf> {
             .filter(|o| o.id != item.id && o.dest.parent() == Some(dir))
     };
     let lower = |p: &std::path::Path| p.to_string_lossy().to_lowercase();
-    let stem = |o: &Item| {
-        o.dest
-            .file_stem()
-            .map(|s| s.to_string_lossy().to_lowercase())
-    };
-    if item.video.is_some() {
-        // yt-dlp takes any `<stem>.*` there as its own (#32): the stem has to be free.
-        others()
-            .any(|o| stem(o) == stem(item) && o.holds_place())
-            .then(|| {
-                mdm_engine::naming::stem_destination(dir, &item.file_name, |s| {
-                    let s = s.to_lowercase();
-                    others().any(|o| stem(o).as_ref() == Some(&s) && o.holds_place())
-                })
-            })
-    } else {
-        others()
-            .any(|o| lower(&o.dest) == lower(&item.dest) && o.holds_place())
-            .then(|| {
-                let mut taken: std::collections::HashSet<PathBuf> = others()
-                    .filter(|o| o.holds_place())
-                    .map(|o| o.dest.clone())
-                    .collect();
-                taken.insert(item.dest.clone());
-                place_in(dir, &item.file_name, &mut taken)
-            })
-    }
+    others()
+        .any(|o| lower(&o.dest) == lower(&item.dest) && o.holds_place())
+        .then(|| {
+            let mut taken: std::collections::HashSet<PathBuf> = others()
+                .filter(|o| o.holds_place())
+                .map(|o| o.dest.clone())
+                .collect();
+            taken.insert(item.dest.clone());
+            place_in(dir, &item.file_name, &mut taken)
+        })
 }
 
 /// The status strip's height, under the list and the Categories pane.
@@ -424,8 +400,6 @@ pub struct App {
     tell_friend: Option<crate::help::TellFriend>,
     /// The language picker (first start, View → Language...).
     lang_picker: Option<crate::langpick::Picker>,
-    /// The video helpers' offer (the first start's, after the language).
-    helpers: Option<crate::helpers::Helpers>,
     /// "Files already there", opened on its own by `/show existing-files` (screenshots and the
     /// translations' fit check); Add torrent asks it itself.
     shown_existing: Option<crate::dialogs::ExistingFiles>,
@@ -459,9 +433,6 @@ pub struct App {
     drops: crate::droptarget::Drops,
     /// The queue selection panel after Download Later / a batch: the downloads waiting for it.
     queue_pick: Option<(Vec<u64>, dialogs::QueuePick)>,
-    /// Link grabber (#37): links from the browser, Tasks → Import, drops and pastes, in
-    /// packages to tick before adding.
-    grabber: Option<crate::grabber::Grabber>,
     /// When `follow_assistive_technology` last asked (#131).
     assistive_checked: Option<Instant>,
     /// Archives extracted when their download completes (#37).
@@ -477,9 +448,6 @@ pub struct App {
     /// Verify checksum windows, one per download.
     checksums: Vec<crate::checksum::ChecksumDialog>,
     batch: Option<crate::batch::Batch>,
-    video_dlg: Option<crate::videodlg::VideoDialog>,
-    /// Download a gallery (#58).
-    gallery_dlg: Option<crate::gallerydlg::GalleryDialog>,
     /// RSS feeds and their download rules (#39, rss.rs), kept in rss.json; the window; the
     /// feeds being fetched; what the fetches sent back (`rss_tick`).
     rss: crate::rss::Store,
@@ -649,20 +617,6 @@ fn sent_referrer(url: &url::Url, referrer: &str) -> Option<String> {
     Some(format!("{}/", from.origin().ascii_serialization()))
 }
 
-/// What a link found on a page takes along from that page.
-fn page_data_for(link: &str, page: Option<&str>, data: Option<&str>) -> Option<String> {
-    let (link, page) = (url::Url::parse(link).ok()?, url::Url::parse(page?).ok()?);
-    let same_host = link.host_str().is_some()
-        && link
-            .host_str()
-            .map(str::to_ascii_lowercase)
-            .eq(&page.host_str().map(str::to_ascii_lowercase));
-    let downgrade = page.scheme() == "https" && link.scheme() != "https";
-    (same_host && !downgrade)
-        .then(|| data.map(str::to_owned))
-        .flatten()
-}
-
 /// Marks each file the engine starts writing as downloaded from the web (Mark-of-the-Web, macOS'
 /// quarantine: win32 / unix `mark_downloaded`), as browsers mark theirs. Only http(s) addresses
 /// (an FTP address may carry its login).
@@ -678,40 +632,6 @@ pub(crate) fn mark_hook(url: &url::Url, referrer: Option<&str>) -> mdm_engine::F
         #[cfg(unix)]
         crate::unix::mark_downloaded(path, &url, referrer.as_deref());
     })
-}
-
-/// The Google Drive file whose player the browser's video button was clicked over (#34): the
-/// page itself when it is a Drive file's (`video_page`), or, when the button sent the player's
-/// own stream (on Google's hosts), the page it came from (`referer`). None for any other video.
-fn drive_file_behind_player(cmd: &ipc::Command) -> Option<String> {
-    use mdm_engine::sites::gdrive;
-    let drive_file = |s: &str| {
-        url::Url::parse(s)
-            .ok()
-            .and_then(|u| gdrive::parse(&u))
-            .is_some_and(|l| l.kind == gdrive::Kind::File)
-    };
-    let page = cmd.video_page.as_deref()?;
-    if drive_file(page) {
-        return Some(page.to_owned());
-    }
-    let googles = url::Url::parse(page).ok().and_then(|u| {
-        u.host_str().map(|h| {
-            let h = h.to_ascii_lowercase();
-            [
-                ".google.com",
-                ".googleapis.com",
-                ".googlevideo.com",
-                ".googleusercontent.com",
-            ]
-            .iter()
-            .any(|d| h.ends_with(d))
-        })
-    });
-    cmd.referer
-        .as_deref()
-        .filter(|r| googles == Some(true) && drive_file(r))
-        .map(str::to_owned)
 }
 
 pub fn auth_headers(login: Option<&(String, String)>) -> HeaderMap {
@@ -978,7 +898,6 @@ impl App {
             shortcuts: None,
             tell_friend: None,
             lang_picker: ask_language.then(|| crate::langpick::Picker::new(true, None)),
-            helpers: None,
             shown_existing: None,
             extension: None,
             extension_weighed: false,
@@ -998,7 +917,6 @@ impl App {
             options: None,
             category_dlg: None,
             category_for_file_info: false,
-            grabber: None,
             assistive_checked: None,
             extracts: Default::default(),
             queue_pick: None,
@@ -1009,8 +927,6 @@ impl App {
             properties: Vec::new(),
             checksums: Vec::new(),
             batch: None,
-            video_dlg: None,
-            gallery_dlg: None,
             rss: crate::rss::Store::path()
                 .map(|p| crate::rss::Store::load(&p))
                 .unwrap_or_default(),
@@ -1446,7 +1362,6 @@ impl App {
                         path: i.dest.clone(),
                         size: i.size.unwrap_or(i.downloaded),
                         dont_show: false,
-                        notices: i.notices.clone(),
                         seen: false,
                     });
                 }
@@ -1670,7 +1585,6 @@ impl App {
             // starts again (renderer.rs).
             #[cfg(gpu)]
             "renderer-lost" if crate::offscreen() => crate::renderer::test_device_lost(),
-            "helpers" => self.helpers = Some(crate::helpers::Helpers::new()),
             // rss:rules opens it on its Download rules tab.
             "rss" => self.run(Cmd::RssFeeds(tab == "rules"), None, ctx),
             // category:Music / category-delete:Music — the Categories right-click menu's
@@ -1692,39 +1606,6 @@ impl App {
                         self.confirm_category_delete =
                             self.confirm_category_delete.take().map(|d| d.removing());
                     }
-                }
-            }
-            "video-page" => self.run(Cmd::VideoPage, None, ctx),
-            // Download video from a page → Helpers... (#51).
-            "video-helpers" => {
-                self.run(Cmd::VideoPage, None, ctx);
-                if let Some(v) = &mut self.video_dlg {
-                    v.open_helpers();
-                }
-            }
-            // Download video from a page with a sample video's subtitles (#68).
-            // `video-subs:flac`: with that choice picked (screenshots of the lower choices).
-            "video-subs" => {
-                self.run(Cmd::VideoPage, None, ctx);
-                if let Some(v) = &mut self.video_dlg {
-                    v.show_sample();
-                    if !tab.is_empty() {
-                        v.pick(tab);
-                    }
-                }
-            }
-            // A page whose videos need ffmpeg (#351): without it the list has only the sound.
-            "video-adaptive" => {
-                self.run(Cmd::VideoPage, None, ctx);
-                if let Some(v) = &mut self.video_dlg {
-                    v.show_sample_adaptive();
-                }
-            }
-            // A sample playlist (#69), its quality by its place in the list: `video-playlist:7`.
-            "video-playlist" => {
-                self.run(Cmd::VideoPage, None, ctx);
-                if let Some(v) = &mut self.video_dlg {
-                    v.show_sample_list(tab);
                 }
             }
             "existing-files" => {
@@ -1750,20 +1631,11 @@ impl App {
             "language" => self.run(Cmd::ChooseLanguage, None, ctx),
             "move-rename" => self.run(Cmd::MoveRename, None, ctx),
             "shortcuts" => self.run(Cmd::Shortcuts, None, ctx),
-            // The Help menu's windows and Download a gallery, for screenshots (#192). updates
-            // asks GitHub, as Help → Check for updates does.
+            // The Help menu's windows, for screenshots (#192). updates asks GitHub, as
+            // Help → Check for updates does.
             "tell-friend" => self.run(Cmd::TellFriend, None, ctx),
             "updates" => self.run(Cmd::CheckUpdates, None, ctx),
             "checksum" if first.is_some() => self.run(Cmd::VerifyChecksum, first, ctx),
-            "gallery" => {
-                let dir = self
-                    .settings
-                    .category_dir(Category::General, &self.downloads);
-                self.gallery_dlg = Some(crate::gallerydlg::GalleryDialog::new(
-                    dir,
-                    "https://commons.wikimedia.org/wiki/Category:Sunsets",
-                ));
-            }
             "speedlimit" => self.run(Cmd::LimiterSettings, None, ctx),
             "properties" if first.is_some() => self.run(Cmd::Properties, first, ctx),
             "delete" if first.is_some() => self.run(Cmd::Remove, first, ctx),
@@ -1841,13 +1713,6 @@ impl App {
                     self.open_popup(Popup::Item(Some(id)), egui::pos2(360.0, 220.0));
                 }
             }
-            // Link grabber with a page's links, looked up (the docs' screenshots, #37).
-            "grabber" => {
-                self.show_import(Vec::new(), String::new());
-                if let Some(g) = &mut self.grabber {
-                    g.sample();
-                }
-            }
             "options" => {
                 let page = match tab {
                     "types" => 1,
@@ -1864,10 +1729,6 @@ impl App {
                 self.run(Cmd::Options, None, ctx);
                 self.options = self.options.take().map(|o| o.on_page(page));
                 self.raise_options = true;
-                // General → Download panels → Edit... (the video button's settings).
-                if tab == "panels" {
-                    self.options = self.options.take().map(|o| o.with_panels());
-                }
                 // A window over a page (screenshots, #192): options:test.
                 self.options = self.options.take().map(|o| o.with_window(tab));
             }
@@ -1901,52 +1762,6 @@ impl App {
         if let Some(name) = cmd.show.as_deref() {
             self.show_window(ctx);
             self.show_named(name, ctx);
-            return;
-        }
-        // The download button over a Google Drive file's player: the file itself, as it was
-        // uploaded (segmented and resumable), not the player's re-encoded streams (#34).
-        let mut cmd = cmd;
-        if let Some(file) = drive_file_behind_player(&cmd) {
-            cmd.video_page = None;
-            cmd.url = Some(file);
-        }
-        // The browser's download button over a video: the Download video window, looking the
-        // page up at once.
-        if let Some(page) = cmd.video_page.as_deref() {
-            self.show_window(ctx);
-            let dir = self.settings.category_dir(Category::Video, &self.downloads);
-            crate::videodlg::refresh_ytdlp(&self.rt);
-            let page = page.to_owned();
-            self.video_dlg = Some(
-                crate::videodlg::VideoDialog::for_page(dir, &page, cmd)
-                    .with_subs(self.settings.video_subs.clone()),
-            );
-            return;
-        }
-        // Its menu: never on this site.
-        if let Some(host) = cmd.panel_hide_site.as_deref() {
-            self.settings.video_panel_sites =
-                mdm_ipc::capture::add_site(&self.settings.video_panel_sites, host);
-            self.dirty = true;
-            return;
-        }
-        // The browser's right-click menu: a page's (or a selection's) links, to tick in Import.
-        if !cmd.links.is_empty() {
-            self.show_window(ctx);
-            let found = cmd
-                .links
-                .iter()
-                .map(|url| crate::transfer::Imported {
-                    url: url.clone(),
-                    referer: cmd.referer.clone(),
-                    cookies: page_data_for(url, cmd.referer.as_deref(), cmd.cookies.as_deref()),
-                    user_agent: cmd.user_agent.clone(),
-                    private: cmd.private,
-                })
-                .collect();
-            // i18n: in Import, where the addresses came from: a page in the browser
-            let source = crate::i18n::t("Links from the browser").to_owned();
-            self.show_import(found, source);
             return;
         }
         // The browser's toolbar button: this site's downloads stay with the browser.
@@ -2101,18 +1916,7 @@ impl App {
         self.stopped_by_hand.remove(&id);
         let rt = self.rt.clone();
         let Some(item) = self.item(id) else { return };
-        // A finished gallery may start again: it fetches the files not there yet (#58).
-        if item.live.is_some() || (item.status == Status::Complete && item.gallery.is_none()) {
-            return;
-        }
-        // A video from a page: yt-dlp, not the engine.
-        if self.item(id).is_some_and(|i| i.video.is_some()) {
-            self.start_video(id, show);
-            return;
-        }
-        // An image gallery: gallery-dl.
-        if self.item(id).is_some_and(|i| i.gallery.is_some()) {
-            self.start_gallery(id, show);
+        if item.live.is_some() || item.status == Status::Complete {
             return;
         }
         // The download limit is reached: it starts when the window has room again.
@@ -2213,8 +2017,8 @@ impl App {
         }
     }
 
-    /// Apply the Speed Limiter's "for one file" setting to every running download, file or
-    /// torrent; one with a remembered limit of its own keeps it, as when it starts.
+    /// Apply the Speed Limiter's "for one file" setting to every running download; one with a
+    /// remembered limit of its own keeps it, as when it starts.
     fn apply_speed_limit(&self) {
         let limit = self.settings.speed_limit();
         for i in &self.items {
@@ -2272,8 +2076,6 @@ impl App {
         if self.item(id).is_some_and(|i| i.live.is_none()) {
             if files
                 && let Some(i) = self.items.iter().find(|i| i.id == id)
-                // A gallery's folder stays (it may hold other files; #58).
-                && i.gallery.is_none()
             {
                 // The file itself: one that can't go (open in a player) is said, not skipped
                 // silently; the row still leaves the list.
@@ -2824,266 +2626,6 @@ impl App {
         }
     }
 
-    /// Download video from a page → Download Now / Later.
-    fn add_video(&mut self, add: crate::videodlg::VideoAdd) {
-        let folder = add
-            .dest
-            .parent()
-            .map(PathBuf::from)
-            .unwrap_or_else(|| self.downloads.clone());
-        let name = add
-            .dest
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "video".into());
-        // yt-dlp takes any `<stem>.*` there as its own: a stem no file and no other download
-        // in the folder has, whatever the extension (#32).
-        let items = &self.items;
-        let dest = mdm_engine::naming::stem_destination(&folder, &name, |stem| {
-            items.iter().any(|i| {
-                i.dest.parent() == Some(folder.as_path())
-                    && i.dest
-                        .file_stem()
-                        .is_some_and(|s| s.to_string_lossy().to_lowercase() == stem.to_lowercase())
-            })
-        });
-        let id = self.push_item(
-            add.page,
-            dest,
-            Category::Video,
-            String::new(),
-            add.size,
-            None,
-            add.context,
-            crate::i18n::mark("from a page (yt-dlp)"),
-        );
-        if let Some(item) = self.item(id) {
-            item.video = Some(model::VideoSpec {
-                selector: add.selector,
-                subs: add.subs,
-            });
-        }
-        // The Subtitles choice is offered again for the next video (#68).
-        if let Some(subs) = add.remember {
-            self.settings.video_subs = subs;
-        }
-        self.selection.set(id);
-        if add.start_now {
-            self.start(id, true);
-        } else {
-            self.queue_later(vec![id], self.settings.queue_panel_later);
-        }
-        self.dirty = true;
-    }
-
-    /// A playlist's videos (#69), one download each, into its folder: names picked with the
-    /// folder read once (naming::Stems), added at once and saved once, then queued (Download
-    /// Now starts the main queue, so its "N at the same time" applies).
-    fn add_playlist(&mut self, add: crate::playlistdlg::PlaylistAdd) {
-        let started = Instant::now();
-        let folder = add.folder;
-        let in_use = self
-            .items
-            .iter()
-            .filter(|i| i.dest.parent() == Some(folder.as_path()))
-            .filter_map(|i| i.dest.file_stem())
-            .map(|s| s.to_string_lossy().into_owned())
-            .collect::<Vec<_>>();
-        let mut stems = mdm_engine::naming::Stems::new(&folder, in_use);
-        self.items.reserve(add.entries.len());
-        let mut ids = Vec::with_capacity(add.entries.len());
-        for (page, title) in add.entries {
-            let stem = mdm_engine::naming::sanitize(&title);
-            let dest = stems.pick(&format!("{stem}.{}", add.ext));
-            let id = self.push_item(
-                page,
-                dest,
-                Category::Video,
-                String::new(),
-                None,
-                None,
-                add.context.clone(),
-                // i18n: where a download came from, in its log: a playlist or channel, by yt-dlp
-                crate::i18n::mark("from a playlist (yt-dlp)"),
-            );
-            // push_item adds at the end: no search through the list for each one.
-            if let Some(item) = self.items.last_mut() {
-                item.video = Some(model::VideoSpec {
-                    selector: add.selector.clone(),
-                    subs: Default::default(),
-                });
-            }
-            ids.push(id);
-        }
-        let Some(&first) = ids.first() else { return };
-        self.selection.set(first);
-        if add.start_now {
-            self.queues[0].items.extend(ids.iter().copied());
-            self.start_queue(0);
-        } else {
-            self.queue_later(ids.clone(), self.settings.queue_panel_later);
-        }
-        self.dirty = true;
-        eprintln!(
-            "playlist: {} downloads added in {} ms",
-            ids.len(),
-            started.elapsed().as_millis()
-        ); // not translated: a log line
-    }
-
-    /// Start a video item: yt-dlp (installed and verified) downloads it.
-    fn start_video(&mut self, id: u64, show: bool) {
-        self.claim_place(id);
-        let tools = mdm_tools::tools_dir();
-        let tool = tools.as_deref().and_then(mdm_tools::installed);
-        let ffmpeg = tools.as_deref().and_then(mdm_tools::ffmpeg::installed);
-        let rate = self.settings.speed_limit();
-        let Some(item) = self.item(id) else { return };
-        let Some(spec) = item.video.clone() else {
-            return;
-        };
-        let Some(tool) = tool else {
-            item.status = Status::Error;
-            item.error = Some(
-                crate::i18n::t(
-                    "yt-dlp is not installed (Tasks → Download video from a page installs it)",
-                )
-                .into(),
-            );
-            self.dirty = true;
-            return;
-        };
-        let folder = item.dest.parent().map(PathBuf::from).unwrap_or_default();
-        let stem = item
-            .dest
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "video".into());
-        let _ = std::fs::create_dir_all(&folder);
-        let started = mdm_tools::video::VideoJob::start(
-            &tool.exe,
-            item.url.as_str(),
-            &spec.selector,
-            &folder,
-            &stem,
-            rate,
-            ffmpeg.as_ref().map(|f| f.exe.as_path()),
-            item.size,
-            &crate::videodlg::from_browser(&item.context),
-            &spec.subs,
-        );
-        match started {
-            Ok(job) => {
-                item.note(crate::i18n::fmt(
-                    crate::i18n::t("Started with yt-dlp {version} ({format})"),
-                    &[("version", &tool.version), ("format", &spec.selector)],
-                ));
-                let url = item.url.clone();
-                item.live = Some(Live::new(model::Job::Video { job, url }, item.downloaded));
-                item.status = Status::Downloading;
-                item.error = None;
-                item.last_try = Some(model::now_stamp());
-            }
-            Err(e) => {
-                item.status = Status::Error;
-                item.error = Some(e.to_string());
-            }
-        }
-        self.dirty = true;
-        if show && !self.progress.iter().any(|p| p.id == id) {
-            self.progress
-                .push(Progress::new(id, self.settings.show_complete));
-        }
-    }
-
-    /// Download a gallery → Download Now / Later (#58): one row for the gallery, its folder its
-    /// own.
-    fn add_gallery(&mut self, add: crate::gallerydlg::GalleryAdd) {
-        let id = self.push_item(
-            add.page,
-            add.folder,
-            Category::General,
-            String::new(),
-            None,
-            None,
-            Default::default(),
-            // i18n: where a download came from, in its log: an image gallery, by gallery-dl
-            crate::i18n::mark("from a gallery (gallery-dl)"),
-        );
-        if let Some(item) = self.items.last_mut() {
-            item.file_name = add.name;
-            item.gallery = Some(model::GallerySpec { limit: add.limit });
-        }
-        self.selection.set(id);
-        if add.start_now {
-            self.start(id, true);
-        } else {
-            self.queue_later(vec![id], self.settings.queue_panel_later);
-        }
-        self.dirty = true;
-    }
-
-    /// Start (or start again) a gallery: gallery-dl, installed and verified, or the person's.
-    fn start_gallery(&mut self, id: u64, show: bool) {
-        let tool = mdm_tools::tools_dir()
-            .as_deref()
-            .and_then(mdm_tools::gallery::installed);
-        let rate = self.settings.speed_limit();
-        let Some(item) = self.item(id) else { return };
-        let Some(spec) = item.gallery.clone() else {
-            return;
-        };
-        let Some(tool) = tool else {
-            item.status = Status::Error;
-            item.error = Some(
-                crate::i18n::t(
-                    // i18n: a gallery download's error: the helper program it needs is missing
-                    "gallery-dl is not installed (Add URL with a gallery's address installs it)",
-                )
-                .into(),
-            );
-            self.dirty = true;
-            return;
-        };
-        let ask = mdm_tools::gallery::Ask {
-            limit: spec.limit,
-            rate,
-        };
-        let started = mdm_tools::gallery::GalleryJob::start(
-            &tool,
-            item.url.as_str(),
-            &item.dest,
-            &ask,
-            &crate::videodlg::from_browser(&item.context),
-        );
-        match started {
-            Ok(job) => {
-                item.note(crate::i18n::fmt(
-                    // i18n: a gallery download's log: {version} = gallery-dl's version
-                    crate::i18n::t("Started with gallery-dl {version}"),
-                    &[("version", &tool.version)],
-                ));
-                let url = item.url.clone();
-                // A gallery counts what it saves this run.
-                item.downloaded = 0;
-                item.size = None;
-                item.live = Some(Live::new(model::Job::Gallery { job, url }, 0));
-                item.status = Status::Downloading;
-                item.error = None;
-                item.last_try = Some(model::now_stamp());
-            }
-            Err(e) => {
-                item.status = Status::Error;
-                item.error = Some(e.to_string());
-            }
-        }
-        self.dirty = true;
-        if show && !self.progress.iter().any(|p| p.id == id) {
-            self.progress
-                .push(Progress::new(id, self.settings.show_complete));
-        }
-    }
-
     /// RSS (#39), every 2 s: what fetches sent back (new articles through the rules), then
     /// the feeds that are due fetched.
     fn rss_tick(&mut self) {
@@ -3381,7 +2923,7 @@ impl App {
     }
 
     /// The automation API's actions on downloads by id: pause one running, start one stopped,
-    /// queued or failed (or a finished gallery), remove one (its file kept) or delete it with its file; one that runs
+    /// queued or failed, remove one (its file kept) or delete it with its file; one that runs
     /// is paused first by the caller.
     fn act(
         &mut self,
@@ -3404,7 +2946,6 @@ impl App {
                 continue;
             };
             let running = item.live.is_some();
-            // As Resume: a finished gallery may start again (#58).
             let startable = running || item.can_start();
             let why = match action {
                 "pause" if !running => Some("not running"),
@@ -3954,16 +3495,6 @@ impl App {
                 Some(q) => self.find_next(&q),
                 None => self.find = Some(crate::find::Find::new(None)),
             },
-            Cmd::VideoPage => {
-                if self.video_dlg.is_none() {
-                    let dir = self.settings.category_dir(Category::Video, &self.downloads);
-                    crate::videodlg::refresh_ytdlp(&self.rt);
-                    self.video_dlg = Some(
-                        crate::videodlg::VideoDialog::new(dir)
-                            .with_subs(self.settings.video_subs.clone()),
-                    );
-                }
-            }
             Cmd::HelpPage(page) => crate::help::open_page(page),
             Cmd::Shortcuts => self.shortcuts = Some(crate::help::Shortcuts),
             Cmd::ReportProblem => crate::help::report_problem(),
@@ -4043,11 +3574,6 @@ impl App {
             }
             Cmd::ShowMain => self.show_window(ctx),
             Cmd::Export { ef2 } => self.export(ef2),
-            Cmd::Import { ef2 } => self.import(ef2),
-            Cmd::LinkGrabber => {
-                self.show_import(Vec::new(), String::new());
-                dialogs::raise(ctx, dialogs::dialog_viewport("grabber"));
-            }
             Cmd::Redownload => {
                 if let Some(id) = target
                     && self.can_redownload(id)
@@ -4173,7 +3699,6 @@ impl App {
                     path: i.dest.clone(),
                     size: i.size.unwrap_or(i.downloaded),
                     dont_show: false,
-                    notices: i.notices.clone(),
                     seen: false,
                 });
             }
@@ -4264,14 +3789,6 @@ impl App {
                     true,
                     false,
                 ),
-                I(
-                    "Download &video from a page...",
-                    Cmd::VideoPage,
-                    true,
-                    false,
-                ),
-                // i18n: Tasks menu: open Link grabber (links in packages, to tick before adding)
-                I("&Link grabber...", Cmd::LinkGrabber, true, false),
                 // i18n: Tasks menu: the RSS feeds window (feeds of torrents, and rules that add them)
                 I("&RSS feeds...", Cmd::RssFeeds(false), true, false),
                 Sep,
@@ -4294,25 +3811,6 @@ impl App {
                             false,
                         ),
                         I("To &text file...", Cmd::Export { ef2: false }, true, false),
-                    ],
-                ),
-                // i18n: verb: load downloads from a file
-                Sub(
-                    "&Import",
-                    true,
-                    vec![
-                        I(
-                            "From &IDM export file...",
-                            Cmd::Import { ef2: true },
-                            true,
-                            false,
-                        ),
-                        I(
-                            "From &text file...",
-                            Cmd::Import { ef2: false },
-                            true,
-                            false,
-                        ),
                     ],
                 ),
                 Sep,
@@ -4417,9 +3915,8 @@ impl App {
                 // would make taller than the screen (langpick.rs).
                 I("&Language...", Cmd::ChooseLanguage, true, false),
             ],
-            // IDM's Help menu, ours (D-020): pages of the user guide (docs/); "Video downloads" stands
-            // where IDM has "Grabber Help"; "Report a problem" where "Contact IDM Support";
-            // Keyboard shortcuts added; no Tip of the Day.
+            // IDM's Help menu, ours (D-020): pages of the user guide (docs/); "Report a
+            // problem" where "Contact IDM Support"; Keyboard shortcuts added; no Tip of the Day.
             _ => vec![
                 I("H&elp contents", Cmd::HelpPage("README.md"), true, false),
                 I(
@@ -4434,7 +3931,6 @@ impl App {
                     true,
                     false,
                 ),
-                I("&Video downloads", Cmd::HelpPage("video.md"), true, false),
                 I("&Keyboard shortcuts", Cmd::Shortcuts, true, false),
                 Sep,
                 I("DWNDO &Home Page", Cmd::HelpPage(""), true, false),
@@ -4737,9 +4233,7 @@ impl App {
         let movable = chosen.iter().any(|i| can_move(i));
         let redo = it.is_some_and(|i| self.can_redownload(i.id));
         let extractable = chosen.iter().any(|i| {
-            i.status == Status::Complete
-                && i.video.is_none()
-                && crate::extractq::archive_name(&i.file_name)
+            i.status == Status::Complete && crate::extractq::archive_name(&i.file_name)
         });
         let entries = vec![
             // i18n: verb: opens the downloaded file
@@ -5723,7 +5217,6 @@ impl App {
                 path: i.dest.clone(),
                 size: i.size.unwrap_or(i.downloaded),
                 dont_show: false,
-                notices: i.notices.clone(),
                 seen: false,
             });
         } else if i.live.is_none() {
@@ -5937,81 +5430,29 @@ impl App {
         }
     }
 
-    /// Links or files dropped (on the main window, on the drop target): one address goes the
-    /// usual way (Download File Info); several addresses, or a list file (.txt, .ef2, .htm,
-    /// .csv), show in Import to tick first.
+    /// Links dropped (on the main window, on the drop target): each goes the usual way
+    /// (Download File Info).
     fn dropped(&mut self, items: Vec<String>, ctx: &egui::Context) {
-        let list_file = |s: &str| {
-            let p = std::path::Path::new(s);
-            p.is_file()
-                && p.extension().is_some_and(|e| {
-                    ["txt", "ef2", "htm", "html", "csv"]
-                        .contains(&e.to_string_lossy().to_ascii_lowercase().as_str())
-                })
-        };
-        let (lists, items): (Vec<String>, Vec<String>) =
-            items.into_iter().partition(|s| list_file(s));
-        for file in lists {
-            self.import_file(std::path::Path::new(&file));
-        }
-        let (links, other): (Vec<String>, Vec<String>) = items
-            .into_iter()
-            .partition(|s| url::Url::parse(s.trim()).is_ok_and(|u| mdm_engine::supported(&u)));
-        if links.len() > 1 {
-            self.show_window(ctx);
-            let found = links
-                .into_iter()
-                .map(|url| crate::transfer::Imported {
-                    url,
-                    referer: None,
-                    cookies: None,
-                    user_agent: None,
-                    private: false,
-                })
-                .collect();
-            // i18n: in Import, where the addresses came from: dragged onto the window
-            let source = crate::i18n::t("Dropped links").to_owned();
-            self.show_import(found, source);
-        } else {
-            for url in links {
+        for s in items {
+            if url::Url::parse(s.trim()).is_ok_and(|u| mdm_engine::supported(&u)) {
                 self.handle_command(
                     ipc::Command {
-                        url: Some(url),
+                        url: Some(s),
                         ..Default::default()
                     },
                     ctx,
                 );
+            } else {
+                // A file DWNDO can't download (a picture, a program).
+                self.notice = Some((
+                    crate::i18n::mark("DWNDO"),
+                    crate::i18n::fmt(
+                        crate::i18n::t("Nothing to download in {item}: drop web links."),
+                        &[("item", &crate::i18n::isolate(&s))],
+                    ),
+                ));
             }
         }
-        for s in other {
-            // A file DWNDO can't download or import (a picture, a program).
-            self.notice = Some((
-                crate::i18n::mark("DWNDO"),
-                crate::i18n::fmt(
-                    crate::i18n::t(
-                        "Nothing to download in {item}: drop links or a list of addresses (.txt, .ef2).",
-                    ),
-                    &[("item", &crate::i18n::isolate(&s))],
-                ),
-            ));
-        }
-    }
-
-    /// Tasks → Import: read a file and show the addresses found, to check before adding.
-    fn import(&mut self, ef2: bool) {
-        let title = crate::i18n::t("Import").to_owned();
-        // i18n: the kind of file the Import dialog lists (text files with addresses)
-        let lists = crate::i18n::t("Lists of addresses").to_owned();
-        let all = crate::i18n::t("All files").to_owned();
-        winui::start_pick(&self.ui_ctx, "app-import", move || {
-            let dialog = rfd::FileDialog::new().set_title(title);
-            let dialog = if ef2 {
-                dialog.add_filter("EF2", &["ef2"])
-            } else {
-                dialog.add_filter(lists, &["txt", "htm", "html", "csv"])
-            };
-            dialog.add_filter(all, &["*"]).pick_file()
-        });
     }
 
     /// The system dialogs opened from the main window, answered (winui::start_pick): their
@@ -6022,9 +5463,6 @@ impl App {
         }
         if let Some(path) = winui::picked(ctx, "app-export-txt") {
             self.export_to(&path, false);
-        }
-        if let Some(path) = winui::picked(ctx, "app-import") {
-            self.import_file(&path);
         }
         if let Some(path) = winui::picked(ctx, "app-theme-file") {
             self.add_theme_file(&path, ctx);
@@ -6064,160 +5502,12 @@ impl App {
         }
     }
 
-    /// The addresses in a list file, shown in Import to tick before adding.
-    fn import_file(&mut self, path: &std::path::Path) {
-        let file = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let found = match std::fs::read(path) {
-            Ok(bytes) => crate::transfer::import(&String::from_utf8_lossy(&bytes)),
-            Err(e) => {
-                self.notice = Some((
-                    crate::i18n::mark("Import"),
-                    crate::i18n::fmt(
-                        crate::i18n::t("The file could not be read: {error}"),
-                        &[("error", &e.to_string())],
-                    ),
-                ));
-                return;
-            }
-        };
-        if found.is_empty() {
-            self.notice = Some((
-                crate::i18n::mark("Import"),
-                crate::i18n::fmt(
-                    crate::i18n::t("No web addresses were found in {file}."),
-                    &[("file", &file)],
-                ),
-            ));
-            return;
-        }
-        self.show_import(found, file);
-    }
-
-    /// Links to tick before adding (the browser's page links, Import, dropped links): into Link
-    /// grabber open already (several dropped lists, a list and links), else a new one; those in
-    /// the list already go unticked under "Already in the list" (imported twice, they were
-    /// doubled).
-    fn show_import(&mut self, found: Vec<crate::transfer::Imported>, source: String) {
-        let known: std::collections::HashSet<String> =
-            self.items.iter().map(|i| i.url.to_string()).collect();
-        let (downloads, s) = (&self.downloads, &self.settings);
-        let grabber = self.grabber.get_or_insert_with(|| {
-            crate::grabber::Grabber::new(
-                downloads.clone(),
-                s.category_dirs.clone(),
-                s.grabber_hide_pages,
-                s.extract_delete,
-            )
-        });
-        grabber.add(found, source, |u| known.contains(u.as_str()));
-    }
-
-    /// Link grabber's ticked links: each package's to its folder, tagged with the package (its
-    /// archives are extracted when all are in), into the main queue; started too on Start (else
-    /// only queued, as IDM's import).
-    fn add_grabbed(&mut self, start: bool, packages: Vec<crate::grabber::Picked>) {
-        // Package numbers after those in the list.
-        let last = self
-            .items
-            .iter()
-            .filter_map(|i| i.package.as_ref().map(|p| p.id))
-            .max()
-            .unwrap_or(0);
-        let mut added = Vec::new();
-        for (id, pk) in (last + 1..).zip(packages) {
-            let tag = crate::model::PackageTag {
-                id,
-                name: pk.name.clone(),
-                extract: pk.extract,
-                delete_after: pk.delete,
-                password: pk.password.clone(),
-            };
-            for (d, name, size) in pk.links {
-                let Ok(url) = url::Url::parse(&d.url) else {
-                    continue;
-                };
-                let category = Category::of(&name);
-                let dir = if pk.folder.as_os_str().is_empty() {
-                    self.settings.category_dir(category, &self.downloads)
-                } else {
-                    pk.folder.clone()
-                };
-                let dest = mdm_engine::naming::destination(&dir, &name);
-                let context = ipc::Command {
-                    referer: d.referer,
-                    cookies: d.cookies,
-                    user_agent: d.user_agent,
-                    private: d.private,
-                    ..Default::default()
-                };
-                let id = self.push_item(
-                    url,
-                    dest,
-                    category,
-                    String::new(),
-                    size,
-                    None,
-                    context,
-                    crate::i18n::mark("by Link grabber"),
-                );
-                if let Some(i) = self.items.iter_mut().find(|i| i.id == id) {
-                    i.package = Some(tag.clone());
-                }
-                // A name the server didn't give (none looked up) may still change.
-                if size.is_none() {
-                    self.name_guessed(id, true);
-                }
-                self.queues[0].items.push(id);
-                added.push(id);
-            }
-        }
-        self.dirty = true;
-        // Start runs the main queue (its files at once, as Options → Queue sets).
-        if start && !added.is_empty() {
-            self.start_queue(0);
-        }
-    }
-
-    /// Link grabber's look-ups (Options → Archives → "Check links"): the next links, each
-    /// with its own request (the page's referer and cookies), on the runtime.
-    fn grabber_checks(&mut self, ctx: &egui::Context) {
-        if !self.settings.grabber_check {
-            return;
-        }
-        let Some(g) = &self.grabber else { return };
-        for (i, url, d) in g.to_check() {
-            let context = ipc::Command {
-                referer: d.referer.clone(),
-                cookies: d.cookies.clone(),
-                user_agent: d.user_agent.clone(),
-                ..Default::default()
-            };
-            let parts = self.request_parts(&url, None, &context);
-            let slot: std::sync::Arc<std::sync::Mutex<Option<_>>> = Default::default();
-            let (out, ctx) = (slot.clone(), ctx.clone());
-            self.rt.spawn(async move {
-                let res = mdm_engine::probe(url, parts.headers, &parts.opts)
-                    .await
-                    .map_err(|e| crate::grabber::state_of(&e));
-                *out.lock().unwrap() = Some(res);
-                ctx.request_repaint();
-            });
-            if let Some(g) = &mut self.grabber {
-                g.checking(i, slot);
-            }
-        }
-    }
-
-    /// Can this download be fetched again from the start? A file download that isn't running
-    /// (a video's file is yt-dlp's to replace).
+    /// Can this download be fetched again from the start? A file download that isn't running.
     fn can_redownload(&self, id: u64) -> bool {
         self.items
             .iter()
             .find(|i| i.id == id)
-            .is_some_and(|i| i.live.is_none() && i.video.is_none())
+            .is_some_and(|i| i.live.is_none())
     }
 
     /// Download again from the start: the partial state goes; a finished file is replaced when
@@ -6416,22 +5706,6 @@ impl App {
                 }
             }
         }
-        // Once the language is settled: the video helpers, offered once (helpers.rs).
-        if self.lang_picker.is_none()
-            && self.settings.language_asked
-            && !self.settings.helpers_asked
-        {
-            self.settings.helpers_asked = true;
-            self.dirty = true;
-            if crate::helpers::worth_asking() {
-                self.helpers = Some(crate::helpers::Helpers::new());
-            }
-        }
-        if let Some(d) = &mut self.helpers
-            && !matches!(d.show(ctx, &self.rt), Outcome::Open)
-        {
-            self.helpers = None;
-        }
         if let Some(q) = &mut self.shown_existing
             && !matches!(q.show(ctx), Outcome::Open)
         {
@@ -6439,7 +5713,6 @@ impl App {
         }
         // Then the browser extension, once per start until a browser has it (extension.rs).
         if self.lang_picker.is_none()
-            && self.helpers.is_none()
             && self.settings.language_asked
             && !self.extension_weighed
         {
@@ -6534,17 +5807,6 @@ impl App {
                 }
             }
         }
-        self.grabber_checks(ctx);
-        if let Some(d) = &mut self.grabber {
-            match d.show(ctx) {
-                Outcome::Open => {}
-                Outcome::Closed => self.grabber = None,
-                Outcome::Done((start, packages)) => {
-                    self.grabber = None;
-                    self.add_grabbed(start, packages);
-                }
-            }
-        }
         if let Some(d) = &mut self.extracts.needs_7zip
             && !matches!(d.show(ctx), Outcome::Open)
         {
@@ -6635,29 +5897,6 @@ impl App {
             match out {
                 Outcome::Open => {}
                 Outcome::Closed => self.add_url = None,
-                // A video's page, not a file (YouTube, Vimeo…): the video window looks it up.
-                Outcome::Done(new) if mdm_tools::pages::is_video_page(&new.url) => {
-                    self.add_url = None;
-                    let dir = self.settings.category_dir(Category::Video, &self.downloads);
-                    crate::videodlg::refresh_ytdlp(&self.rt);
-                    self.video_dlg = Some(
-                        crate::videodlg::VideoDialog::for_page(
-                            dir,
-                            new.url.as_str(),
-                            Default::default(),
-                        )
-                        .with_subs(self.settings.video_subs.clone()),
-                    );
-                }
-                // An image gallery's page (Wikimedia Commons, Flickr…): gallery-dl (#58).
-                Outcome::Done(new) if mdm_tools::pages::is_gallery_page(&new.url) => {
-                    self.add_url = None;
-                    let dir = self
-                        .settings
-                        .category_dir(Category::General, &self.downloads);
-                    self.gallery_dlg =
-                        Some(crate::gallerydlg::GalleryDialog::new(dir, new.url.as_str()));
-                }
                 Outcome::Done(new) => {
                     self.add_url = None;
                     let url = new.url.clone();
@@ -6786,29 +6025,6 @@ impl App {
                 }
                 // Torrent downloads are no longer part of DWNDO.
                 Outcome::Done(crate::rssdlg::Act::Download(_)) => {}
-            }
-        }
-        if let Some(g) = &mut self.gallery_dlg {
-            match g.show(ctx, &self.rt) {
-                Outcome::Open => {}
-                Outcome::Closed => self.gallery_dlg = None,
-                Outcome::Done(add) => {
-                    self.gallery_dlg = None;
-                    self.add_gallery(add);
-                }
-            }
-        }
-        if let Some(v) = &mut self.video_dlg {
-            match v.show(ctx, &self.rt) {
-                Outcome::Open => {}
-                Outcome::Closed => self.video_dlg = None,
-                Outcome::Done(out) => {
-                    self.video_dlg = None;
-                    match out {
-                        crate::videodlg::VideoOut::One(add) => self.add_video(add),
-                        crate::videodlg::VideoOut::Many(add) => self.add_playlist(add),
-                    }
-                }
             }
         }
         if let Some(b) = &mut self.batch {
@@ -7019,7 +6235,6 @@ impl App {
         // the taskbar's progress all stood still until the window was restored.
         crate::settings::share_proxy(self.settings.proxy());
         crate::settings::share_dns(self.settings.dns());
-        crate::settings::share_video_cookies(&self.settings);
         if !self.headless {
             self.follow_assistive_technology(ctx);
         }
@@ -7322,24 +6537,6 @@ mod same_name_tests {
         let items = [row(1, &there, Status::Stopped, 5), waiting(2)];
         assert_eq!(place_to_take(&items[1], &items), None);
     }
-
-    /// A video's stem has to be free whatever the extension: yt-dlp would take another file of
-    /// that stem for its own and call the video downloaded.
-    #[test]
-    fn a_video_leaves_a_stem_another_row_holds() {
-        let dir = tempfile::tempdir().unwrap();
-        let d = dir.path();
-        let mut video = row(2, &d.join("master.mp4"), Status::Queued, 0);
-        video.video = Some(crate::model::VideoSpec {
-            selector: "b".into(),
-            subs: Default::default(),
-        });
-        let items = [row(1, &d.join("Master.webm"), Status::Stopped, 9), video];
-        assert_eq!(
-            name(place_to_take(&items[1], &items)).as_deref(),
-            Some("master (1).mp4")
-        );
-    }
 }
 
 #[cfg(test)]
@@ -7407,33 +6604,6 @@ mod referrer_tests {
             None
         );
     }
-
-    #[test]
-    fn a_drive_players_button_downloads_the_file() {
-        use super::{drive_file_behind_player, ipc};
-        let page = "https://drive.google.com/file/d/1s52ek_4YTDRt_EOkx1FS53u-vJa0c4nu/view";
-        let cmd = |video: &str, referer: Option<&str>| ipc::Command {
-            video_page: Some(video.to_owned()),
-            referer: referer.map(str::to_owned),
-            ..Default::default()
-        };
-        assert_eq!(
-            drive_file_behind_player(&cmd(page, None)).as_deref(),
-            Some(page)
-        );
-        let stream = "https://abc.c.drive.google.com/videoplayback?id=1";
-        assert_eq!(
-            drive_file_behind_player(&cmd(stream, Some(page))).as_deref(),
-            Some(page)
-        );
-        // Another site's video, even when reached from a Drive page, stays a video.
-        assert_eq!(
-            drive_file_behind_player(&cmd("https://www.youtube.com/watch?v=x", Some(page))),
-            None
-        );
-        let folder = "https://drive.google.com/drive/folders/1s52ek_4YTDRt_EOkx1FS53u-vJa0c4nu";
-        assert_eq!(drive_file_behind_player(&cmd(folder, None)), None);
-    }
 }
 
 #[cfg(test)]
@@ -7453,36 +6623,6 @@ mod trim_tests {
             })
             .collect();
         assert_eq!(times, [2, 120, 720, 1320]);
-    }
-}
-
-#[cfg(test)]
-mod page_data_tests {
-    use super::page_data_for;
-
-    const PAGE: Option<&str> = Some("https://forum.example/thread/1");
-    const DATA: Option<&str> = Some("a=1");
-
-    #[test]
-    fn links_take_what_belongs_to_them() {
-        let got = |link| page_data_for(link, PAGE, DATA);
-        assert_eq!(got("https://forum.example/files/a.zip").as_deref(), DATA);
-        assert_eq!(got("https://FORUM.example/b.zip").as_deref(), DATA);
-        assert_eq!(got("https://other.test/a.zip"), None);
-        assert_eq!(got("https://forum.example.other.test/a.zip"), None);
-        assert_eq!(got("https://cdn.forum.example/a.zip"), None);
-        assert_eq!(got("http://forum.example/a.zip"), None);
-        assert_eq!(got("not an address"), None);
-    }
-
-    #[test]
-    fn no_page_or_nothing_to_take() {
-        assert_eq!(page_data_for("https://a.test/x", None, DATA), None);
-        assert_eq!(
-            page_data_for("https://a.test/x", Some("https://a.test/"), None),
-            None
-        );
-        assert_eq!(page_data_for("https://a.test/x", Some("nope"), DATA), None);
     }
 }
 

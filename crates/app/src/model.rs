@@ -363,13 +363,6 @@ pub struct Item {
     /// settings for this file on download stop/resume"): used again whenever it starts.
     #[serde(default)]
     pub own_limit: Option<u64>,
-    /// A video from a page, downloaded by yt-dlp (its `url` is the page).
-    #[serde(default)]
-    pub video: Option<VideoSpec>,
-    /// An image gallery downloaded by gallery-dl (#58): its `url` is the gallery's page, `dest`
-    /// the folder its files go into.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gallery: Option<GallerySpec>,
     /// The event log: (unix seconds, what happened), oldest first, the last `LOG` entries.
     #[serde(default)]
     pub log: Vec<(i64, String)>,
@@ -378,10 +371,6 @@ pub struct Item {
     /// Content-Disposition), as a browser does (#28). Cleared once the file is made.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub name_from_url: bool,
-    /// The Link grabber package it came in (#37): its archives are extracted together once
-    /// every volume is there.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub package: Option<PackageTag>,
     /// Where its server was, as its last run saw it (#140): Properties shows it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<crate::whereis::Seen>,
@@ -396,166 +385,39 @@ pub struct Item {
     /// Request context from the browser (Referer, Cookie, User-Agent); memory only.
     #[serde(skip)]
     pub context: mdm_ipc::Command,
-    /// What the Download complete window says besides (a video's subtitles the site refused,
-    /// #68), in the interface language; memory only.
-    #[serde(skip)]
-    pub notices: Vec<String>,
 }
 
-/// A Link grabber package, as each of its downloads keeps it (#37).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PackageTag {
-    /// The same for every download of the package.
-    pub id: u64,
-    pub name: String,
-    /// Extract its archives when they are all downloaded.
-    pub extract: bool,
-    /// Then move them to the Recycle Bin (the Trash).
-    pub delete_after: bool,
-    /// The archives' password, typed in Link grabber: memory only, never written to disk.
-    #[serde(skip)]
-    pub password: Option<String>,
-}
-
-/// What runs a download: the engine (a file), yt-dlp (a video from a page), or gallery-dl (an
-/// image gallery, #58).
+/// What runs a download: the engine.
 pub enum Job {
     File(Download),
-    Video {
-        job: mdm_tools::video::VideoJob,
-        url: Url,
-    },
-    Gallery {
-        job: mdm_tools::gallery::GalleryJob,
-        url: Url,
-    },
-}
-
-/// A gallery download's choice (#58).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GallerySpec {
-    /// At most this many files (the first the site lists, on most the newest); none: all.
-    #[serde(default)]
-    pub limit: Option<u64>,
-}
-
-/// A helper's progress (yt-dlp's, gallery-dl's) as the engine's view: one segment when its size
-/// is known, no connections, its notes as events.
-fn tool_snapshot(p: mdm_tools::video::Progress, url: &Url) -> mdm_engine::Snapshot {
-    use mdm_tools::video::State as V;
-    let (state, file, error) = match p.state {
-        V::Running => (State::Downloading, None, None),
-        V::Done(f) => (State::Done, Some(f), None),
-        V::Failed(e) => (State::Failed, None, Some(e)),
-        V::Stopped => (State::Cancelled, None, None),
-    };
-    let size = p.total;
-    mdm_engine::Snapshot {
-        state,
-        url: url.clone(),
-        file,
-        size,
-        downloaded: p.downloaded,
-        resumable: Some(true),
-        segments: size
-            .map(|t| {
-                vec![mdm_engine::download::SegmentView {
-                    start: 0,
-                    cursor: p.downloaded.min(t),
-                    end: t,
-                }]
-            })
-            .unwrap_or_default(),
-        connections: Vec::new(),
-        error,
-        failure: None,
-        events: p
-            .events
-            .iter()
-            .enumerate()
-            .map(|(i, (at, text))| mdm_engine::download::Event {
-                seq: i as u64 + 1,
-                at: *at,
-                text: text.clone(),
-            })
-            .collect(),
-        // yt-dlp's and gallery-dl's connections are theirs: not seen here (#140).
-        server: None,
-    }
 }
 
 impl Job {
-    /// The engine's view, or one made from yt-dlp's progress (one segment, no connections).
+    /// The engine's view.
     pub fn snapshot(&self) -> mdm_engine::Snapshot {
         match self {
             Job::File(d) => d.snapshot(),
-            Job::Video { job, url } => tool_snapshot(job.progress(), url),
-            Job::Gallery { job, url } => tool_snapshot(job.progress(), url),
         }
     }
 
     pub fn cancel(&self) {
         match self {
             Job::File(d) => d.cancel(),
-            Job::Video { job, .. } => job.stop(),
-            Job::Gallery { job, .. } => job.stop(),
         }
     }
 
-    /// The speed limit can change while a file downloads; yt-dlp takes it at the start; a
-    /// torrent's applies to the whole torrent session.
+    /// The speed limit can change while a file downloads.
     pub fn set_speed_limit(&self, rate: Option<u64>) {
         match self {
             Job::File(d) => d.set_speed_limit(rate),
-            Job::Video { .. } | Job::Gallery { .. } => {}
         }
     }
 
     pub fn speed_limit(&self) -> Option<u64> {
         match self {
             Job::File(d) => d.speed_limit(),
-            Job::Video { .. } | Job::Gallery { .. } => None,
         }
     }
-}
-
-/// A subtitle language a video came without, in the interface language (#68).
-pub fn sub_notice(p: &mdm_tools::video::SubProblem, site: &str) -> String {
-    use mdm_tools::video::SubReason;
-    let language = p.name.as_str();
-    if p.beside {
-        return crate::i18n::fmt(
-            // i18n: after a video download: {language} = a language's name; its subtitles were to go inside the video, but came on a second try, so they're a separate file beside it
-            crate::i18n::t(
-                "Subtitles in {language} came on a second try: they're beside the video, not in it.",
-            ),
-            &[("language", language)],
-        );
-    }
-    match &p.reason {
-        SubReason::TooManyRequests => crate::i18n::fmt(
-            // i18n: after a video download: {language} = a language's name, {site} = a web site's name (youtube.com); the site refused because it was asked too often
-            crate::i18n::t(
-                "Subtitles in {language} couldn't be downloaded: {site} refused (too many requests).",
-            ),
-            &[("language", language), ("site", site)],
-        ),
-        SubReason::Other(why) => crate::i18n::fmt(
-            // i18n: after a video download: {language} = a language's name, {reason} = the helper program's own (English) words
-            crate::i18n::t("Subtitles in {language} couldn't be downloaded: {reason}"),
-            &[("language", language), ("reason", why)],
-        ),
-    }
-}
-
-/// A video download's choice (from "Download video from a page"): the page and yt-dlp's
-/// format selector.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct VideoSpec {
-    pub selector: String,
-    /// The subtitles saved with it (#68; none in a list saved before them).
-    #[serde(default)]
-    pub subs: mdm_tools::video::Subs,
 }
 
 /// A running download and its speed measurement.
@@ -654,17 +516,13 @@ impl Item {
             checksum: None,
             added: Some(now_stamp()),
             own_limit: None,
-            video: None,
-            gallery: None,
             log: Vec::new(),
             name_from_url: false,
-            package: None,
             server: None,
             live: None,
             snap: None,
             login: None,
             context: Default::default(),
-            notices: Vec::new(),
         }
     }
     /// This row's resume state is at its place. `downloaded` can't say: after a crash the list
@@ -748,60 +606,6 @@ impl Item {
                 if status == Status::Complete {
                     self.downloaded = self.size.unwrap_or(self.downloaded);
                 }
-                // A video and its subtitles (#68), marked as downloaded from the web once
-                // yt-dlp has saved them, as the engine's files are as they are created.
-                let mut notices = Vec::new();
-                if status == Status::Complete
-                    && let Some(Live {
-                        dl: Job::Video { job, url },
-                        ..
-                    }) = &self.live
-                    && matches!(url.scheme(), "http" | "https")
-                {
-                    let done = job.progress();
-                    // The subtitles the site wouldn't give: said in the log and the Download
-                    // complete window (the video is saved all the same).
-                    let site = url.host_str().unwrap_or("").trim_start_matches("www.");
-                    notices = done
-                        .sub_problems
-                        .iter()
-                        .map(|p| sub_notice(p, site))
-                        .collect();
-                    let side = done.side_files;
-                    for f in s.file.iter().chain(side.iter()) {
-                        #[cfg(windows)]
-                        crate::win32::mark_downloaded(
-                            f,
-                            url.as_str(),
-                            self.context.referer.as_deref(),
-                        );
-                        #[cfg(unix)]
-                        crate::unix::mark_downloaded(
-                            f,
-                            url.as_str(),
-                            self.context.referer.as_deref(),
-                        );
-                    }
-                }
-                // A gallery's files (#58), each marked as downloaded from the web, as above.
-                if status == Status::Complete
-                    && let Some(Live {
-                        dl: Job::Gallery { job, url },
-                        ..
-                    }) = &self.live
-                    && matches!(url.scheme(), "http" | "https")
-                {
-                    for f in &job.saved() {
-                        #[cfg(windows)]
-                        crate::win32::mark_downloaded(f, url.as_str(), None);
-                        #[cfg(unix)]
-                        crate::unix::mark_downloaded(f, url.as_str(), None);
-                    }
-                }
-                for n in &notices {
-                    self.note(n.clone());
-                }
-                self.notices = notices;
                 self.live = None;
                 true
             }
@@ -809,14 +613,13 @@ impl Item {
         }
     }
 
-    /// Resume / Download Now may start it: not running, and not finished (a gallery finished
-    /// may start again: it fetches the files not there yet, #58).
+    /// Resume / Download Now may start it: not running, and not finished.
     pub fn can_start(&self) -> bool {
         self.live.is_none()
-            && (matches!(
+            && matches!(
                 self.status,
                 Status::Queued | Status::Stopped | Status::Error
-            ) || (self.status == Status::Complete && self.gallery.is_some()))
+            )
     }
 
     pub fn rate(&self) -> f64 {

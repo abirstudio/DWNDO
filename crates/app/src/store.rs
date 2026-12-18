@@ -115,14 +115,12 @@ fn load_from(p: &Path, empty: Loaded) -> Loaded {
                     i.status = Status::Stopped;
                 }
                 // Live progress isn't written to this file; the engine's resume state is the
-                // record of what is on disk. A video's download is yt-dlp's, which keeps no such
-                // state: not looked for (a playlist's thousands cost a second at start, #69).
-                if i.status != Status::Complete && i.video.is_none() {
+                // record of what is on disk.
+                if i.status != Status::Complete {
                     // Started under the former codename: rename its files so it resumes.
                     mdm_engine::state::migrate_legacy(&i.dest);
                 }
                 if i.status != Status::Complete
-                    && i.video.is_none()
                     && let Ok(st) = ResumeState::load(&state_path(&i.dest))
                     // A state under this name for another address is another row's (#442).
                     && st.url == i.url

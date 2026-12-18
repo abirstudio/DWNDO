@@ -75,18 +75,16 @@ pub fn archive_name(name: &str) -> bool {
         .any(|e| lower.ends_with(e) && lower.len() > e.len())
 }
 
-/// The volumes of the archive `item` is part of, among `items`: the downloads in its folder (and
-/// its package, if it has one) whose names are volumes of the same set, in volume order. One
-/// item for an archive in one file.
+/// The volumes of the archive `item` is part of, among `items`: the downloads in its folder
+/// whose names are volumes of the same set, in volume order. One item for an archive in one file.
 fn volume_set<'a>(item: &'a Item, items: &'a [Item]) -> Vec<(u32, &'a Item)> {
     let Some(v) = volume_key(&item.file_name) else {
         return vec![(1, item)];
     };
     let dir = item.dest.parent();
-    let pkg = item.package.as_ref().map(|p| p.id);
     let mut set: Vec<(u32, &Item)> = items
         .iter()
-        .filter(|i| i.dest.parent() == dir && i.package.as_ref().map(|p| p.id) == pkg)
+        .filter(|i| i.dest.parent() == dir)
         .filter_map(|i| {
             let w = volume_key(&i.file_name)?;
             (w.kind == v.kind && w.base.to_lowercase() == v.base.to_lowercase())
@@ -105,11 +103,7 @@ impl Extracts {
         let Some(item) = items.iter().find(|i| i.id == id) else {
             return;
         };
-        let wanted = match &item.package {
-            Some(p) => p.extract,
-            None => settings.extract_auto,
-        };
-        if wanted {
+        if settings.extract_auto {
             self.offer(item, items, settings, false);
         }
     }
@@ -117,8 +111,7 @@ impl Extracts {
     /// Right-click → Extract (or a download finishing): queue `item`'s archive. Extract
     /// (`by_hand`) tries again an archive already extracted.
     pub fn offer(&mut self, item: &Item, items: &[Item], settings: &Settings, by_hand: bool) {
-        if item.status != Status::Complete || item.video.is_some() || !archive_name(&item.file_name)
-        {
+        if item.status != Status::Complete || !archive_name(&item.file_name) {
             return;
         }
         let set = volume_set(item, items);
@@ -142,13 +135,12 @@ impl Extracts {
         if !self.seen.insert(archive.clone()) {
             return;
         }
-        let pkg = item.package.as_ref();
         self.queue.push_back(Job {
             ids: set.iter().map(|(_, i)| i.id).collect(),
             files: set.iter().map(|(_, i)| i.dest.clone()).collect(),
             archive,
-            password: pkg.and_then(|p| p.password.clone()),
-            delete: pkg.map_or(settings.extract_delete, |p| p.delete_after),
+            password: None,
+            delete: settings.extract_delete,
             by_hand,
             subfolder: settings.extract_into(),
             url: first.url.clone(),
@@ -662,10 +654,10 @@ impl PasswordDialog {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Category, PackageTag};
+    use crate::model::Category;
     use mdm_extract::VolumeKind;
 
-    fn item(id: u64, name: &str, status: Status, pkg: Option<u64>) -> Item {
+    fn item(id: u64, name: &str, status: Status) -> Item {
         let mut i = Item::new(
             id,
             format!("https://x.org/{name}").parse().unwrap(),
@@ -673,12 +665,6 @@ mod tests {
             Category::Compressed,
         );
         i.status = status;
-        i.package = pkg.map(|id| PackageTag {
-            id,
-            name: "p".into(),
-            extract: true,
-            ..Default::default()
-        });
         i
     }
 
@@ -708,11 +694,9 @@ mod tests {
             ..Default::default()
         };
         let mut items = vec![
-            item(1, "m.part1.rar", Status::Complete, Some(7)),
-            item(2, "m.part2.rar", Status::Downloading, Some(7)),
-            item(3, "m.part3.rar", Status::Complete, Some(7)),
-            // Another package's volume of the same name is not this set's.
-            item(4, "m.part2.rar", Status::Complete, Some(8)),
+            item(1, "m.part1.rar", Status::Complete),
+            item(2, "m.part2.rar", Status::Downloading),
+            item(3, "m.part3.rar", Status::Complete),
         ];
         let mut q = Extracts::default();
         q.finished(1, &items, &s);
@@ -730,8 +714,8 @@ mod tests {
         assert_eq!(q.queue.len(), 1);
         // A gap (volume 2 of another set missing) waits.
         let gap = vec![
-            item(5, "g.7z.001", Status::Complete, None),
-            item(6, "g.7z.003", Status::Complete, None),
+            item(5, "g.7z.001", Status::Complete),
+            item(6, "g.7z.003", Status::Complete),
         ];
         q.finished(6, &gap, &s);
         assert_eq!(q.queue.len(), 1);
@@ -744,20 +728,24 @@ mod tests {
     #[test]
     fn only_what_is_asked_for_is_extracted() {
         let off = Settings::default();
+        let on = Settings {
+            extract_auto: true,
+            ..Default::default()
+        };
         let items = vec![
-            item(1, "a.zip", Status::Complete, None),
-            item(2, "b.zip", Status::Complete, Some(3)),
-            item(3, "c.exe", Status::Complete, Some(3)),
+            item(1, "a.zip", Status::Complete),
+            item(2, "b.zip", Status::Complete),
+            item(3, "c.exe", Status::Complete),
         ];
         let mut q = Extracts::default();
-        // Off in Options: an archive outside a package stays as it is.
+        // Off in Options: an archive stays as it is.
         q.finished(1, &items, &off);
         assert!(q.queue.is_empty());
-        // Its package says extract.
-        q.finished(2, &items, &off);
+        // On: an archive is extracted when finished.
+        q.finished(2, &items, &on);
         assert_eq!(q.queue.len(), 1);
         // Not an archive.
-        q.finished(3, &items, &off);
+        q.finished(3, &items, &on);
         assert_eq!(q.queue.len(), 1);
         // By hand, whatever Options says (not twice while it waits).
         q.offer(&items[0], &items, &off, true);

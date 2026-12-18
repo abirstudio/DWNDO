@@ -16,11 +16,8 @@ mod extension;
 mod extractq;
 mod fileicons;
 mod find;
-mod gallerydlg;
-mod grabber;
 mod headless;
 mod help;
-mod helpers;
 mod i18n;
 mod icons;
 mod langpick;
@@ -32,7 +29,6 @@ mod netwatch;
 mod options;
 mod pacfetch;
 mod palette;
-mod playlistdlg;
 mod progress;
 mod properties;
 mod queue;
@@ -57,7 +53,6 @@ mod tray;
 #[cfg(unix)]
 mod unix;
 mod update;
-mod videodlg;
 mod wake;
 mod whereis;
 #[cfg(windows)]

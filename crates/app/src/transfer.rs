@@ -7,6 +7,7 @@
 use crate::model::Item;
 
 /// A download read from a file: its address and what the browser sent with it.
+#[allow(dead_code)]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Imported {
     pub url: String,
@@ -45,6 +46,7 @@ pub fn export_ef2(items: &[Item]) -> String {
 
 /// The downloads in a file: `.ef2` blocks when it has them, else every http(s) and ftp(s)
 /// address in the text (each once, in order).
+#[allow(dead_code)]
 pub fn import(text: &str) -> Vec<Imported> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let blocks = ef2_blocks(text);
@@ -62,6 +64,7 @@ pub fn import(text: &str) -> Vec<Imported> {
         .collect()
 }
 
+#[allow(dead_code)]
 fn ef2_blocks(text: &str) -> Vec<Imported> {
     let mut out = Vec::new();
     let mut cur: Option<Imported> = None;
@@ -92,11 +95,13 @@ fn ef2_blocks(text: &str) -> Vec<Imported> {
     out
 }
 
+#[allow(dead_code)]
 fn downloadable(url: &str) -> bool {
     url::Url::parse(url).is_ok_and(|u| mdm_engine::supported(&u))
 }
 
 /// Every http(s) and ftp(s) address in free text (a page saved as text, a list, a mail).
+#[allow(dead_code)]
 fn addresses(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut at = 0;

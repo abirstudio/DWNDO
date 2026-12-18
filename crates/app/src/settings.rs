@@ -79,8 +79,6 @@ pub struct Settings {
     /// The language has been chosen once (in the installer's wizard or the first start's
     /// picker); until then the first start asks (langpick.rs).
     pub language_asked: bool,
-    /// The video helpers (yt-dlp, ffmpeg) have been offered once, at a start (helpers.rs).
-    pub helpers_asked: bool,
     /// The browser extension is offered at each start until a browser has it, unless "Don't ask
     /// again" was pressed (extension.rs).
     pub extension_never_ask: bool,
@@ -105,10 +103,6 @@ pub struct Settings {
     /// File types: sites (space separated) and addresses never taken over.
     pub excluded_sites: String,
     pub excluded_addresses: Vec<String>,
-    /// General → Download panels: the download button over videos in the browsers, and the
-    /// sites it stays off (space separated; the native host reads both, mdm_ipc::capture).
-    pub video_panel: bool,
-    pub video_panel_sites: String,
     /// General: also take the listed types the browser would open itself (a PDF in its viewer,
     /// an MP3 in its player); holding Alt while clicking leaves one to the browser.
     pub capture_opened: bool,
@@ -194,28 +188,14 @@ pub struct Settings {
     /// Tasks → Show drop target: shown, and where (screen, logical points).
     pub drop_target: bool,
     pub drop_target_pos: Option<(i32, i32)>,
-    /// Download video from a page: the subtitles last chosen (#68), offered again for the
-    /// next video when it has that language (none at first).
-    pub video_subs: mdm_tools::video::Subs,
-    /// Options → Sites Logins → Cookies for video sites (#229): the browser whose cookies
-    /// yt-dlp reads on this computer when the extension passed none (yt-dlp's name: `firefox`,
-    /// `chrome`...; empty: off, the default), and its profile (a name or a folder; empty: the
-    /// browser's last used). A settings file from before has neither: off.
-    pub video_cookies: String,
-    pub video_cookies_profile: String,
-    /// Options → Archives (#37): extract an archive when its download completes (a Link grabber
-    /// package says so itself). Off, as a browser leaves archives alone.
+    /// Options → Archives (#37): extract an archive when its download completes. Off, as a
+    /// browser leaves archives alone.
     pub extract_auto: bool,
     /// Then move the archive (every volume of it) to the Recycle Bin (the Trash). Off.
     pub extract_delete: bool,
     /// Into a folder named after the archive: 0 when it holds several things at its top (smart),
     /// 1 always, 2 never.
     pub extract_subfolder: u8,
-    /// Link grabber: look each link up (name, size, online) when it arrives, as IDM's "Download
-    /// all links" does. On.
-    pub grabber_check: bool,
-    /// Link grabber: web pages hidden (IDM's "Hide HTML files"). On.
-    pub grabber_hide_pages: bool,
 }
 
 /// Options → File types defaults (IDM 6.42), shared with the browser host (mdm_ipc::capture).
@@ -283,7 +263,6 @@ impl Default for Settings {
             launch_on_startup: false,
             language: None,
             language_asked: false,
-            helpers_asked: false,
             extension_never_ask: false,
             clipboard_autostart: true,
             minimize_to_tray: true,
@@ -294,8 +273,6 @@ impl Default for Settings {
             auto_types: DEFAULT_AUTO_TYPES.into(),
             excluded_sites: DEFAULT_EXCLUDED_SITES.into(),
             excluded_addresses: Vec::new(),
-            video_panel: true,
-            video_panel_sites: String::new(),
             capture_opened: true,
             capture_min_kb: 0,
             regional: crate::regional::Regional::default(),
@@ -341,14 +318,9 @@ impl Default for Settings {
             builtin_categories: Vec::new(),
             drop_target: false,
             drop_target_pos: None,
-            video_subs: Default::default(),
-            video_cookies: String::new(),
-            video_cookies_profile: String::new(),
             extract_auto: false,
             extract_delete: false,
             extract_subfolder: 0,
-            grabber_check: true,
-            grabber_hide_pages: true,
         }
     }
 }
@@ -740,25 +712,22 @@ pub fn dns_choice(
     })
 }
 
-/// The proxy DWNDO's own downloads go through (its helpers, its updates, a crash report's
-/// symbols): Options → Proxy / Socks, kept in step by the app ([`share_proxy`]); Windows' own
-/// settings in a process without them (the crash monitor).
+/// The proxy DWNDO's own downloads go through (its updates, a crash report's symbols):
+/// Options → Proxy / Socks, kept in step by the app ([`share_proxy`]); Windows' own settings in
+/// a process without them (the crash monitor).
 static OWN_PROXY: std::sync::RwLock<Option<mdm_engine::Proxy>> = std::sync::RwLock::new(None);
 /// The same for Options → Connection → DNS ([`share_dns`]).
 static OWN_DNS: std::sync::RwLock<Option<mdm_engine::DnsChoice>> = std::sync::RwLock::new(None);
 
 /// Keep [`own_net`] on the settings' proxy (cheap when it didn't change).
 pub fn share_proxy(proxy: mdm_engine::Proxy) {
-    // yt-dlp and gallery-dl go through it too (#363).
     mdm_tools::proc::set_proxy(proxy.clone());
     if OWN_PROXY.read().unwrap().as_ref() != Some(&proxy) {
         *OWN_PROXY.write().unwrap() = Some(proxy);
     }
 }
 
-/// Keep [`own_net`] on the settings' DNS (cheap when it didn't change), and the helpers' relay
-/// (#35: the servers of video pages and galleries are looked up with it while an adapter is
-/// chosen).
+/// Keep [`own_net`] on the settings' DNS (cheap when it didn't change).
 pub fn share_dns(dns: mdm_engine::DnsChoice) {
     if OWN_DNS.read().unwrap().as_ref() != Some(&dns) {
         *OWN_DNS.write().unwrap() = Some(dns.clone());
@@ -769,26 +738,13 @@ pub fn share_dns(dns: mdm_engine::DnsChoice) {
 static OWN_ROUTE: std::sync::RwLock<mdm_engine::Route> =
     std::sync::RwLock::new(mdm_engine::Route::Any);
 
-/// Keep [`own_net`], yt-dlp and the media-server checks on the chosen network adapter as it is
-/// now (#35; the adapter watch in `netwatch`).
+/// Keep [`own_net`] on the chosen network adapter as it is now (#35; the adapter watch in
+/// `netwatch`).
 pub fn share_route(route: mdm_engine::Route) {
     if *OWN_ROUTE.read().unwrap() != route {
         *OWN_ROUTE.write().unwrap() = route.clone();
     }
     mdm_tools::proc::set_route(route);
-}
-
-impl Settings {
-    /// Options → Sites Logins → Cookies for video sites, as yt-dlp is given it (None: off, or
-    /// a browser yt-dlp doesn't read).
-    pub fn video_cookies(&self) -> Option<mdm_tools::proc::BrowserCookies> {
-        mdm_tools::proc::BrowserCookies::new(&self.video_cookies, &self.video_cookies_profile)
-    }
-}
-
-/// Keep every yt-dlp run on Options' cookies for video sites (cheap when they didn't change).
-pub fn share_video_cookies(s: &Settings) {
-    mdm_tools::proc::set_browser_cookies(s.video_cookies());
 }
 
 /// The network adapter DWNDO's connections go through now (#35).
@@ -908,9 +864,6 @@ mod tests {
         // An older settings file has no switch: locked.
         let old: Settings = serde_json::from_str(r#"{"max_connections": 64}"#).unwrap();
         assert!(!old.many_connections);
-        // Nor cookies for video sites (#229): off.
-        assert_eq!(old.video_cookies(), None);
-        assert_eq!(Settings::default().video_cookies(), None);
         assert_eq!(old.connections_for(&url("https://fast.org/a")), 32);
         // IDM's default: no proxy, but "use the browser's proxy" ticked — the browser's is
         // Windows' (none set there: direct).
