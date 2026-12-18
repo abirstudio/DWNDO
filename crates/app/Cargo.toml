@@ -55,10 +55,6 @@ tracing.workspace = true
 # Unpacks the translation catalogs (i18n.rs, packed by build.rs); already in the tree through
 # reqwest's brotli support.
 brotli-decompressor = "6.2.0"
-# RSS feeds (rss.rs): reading them (no DTDs), and the rules' regular expressions; both already
-# in the tree (resvg's SVG, the engine's dependencies).
-roxmltree = "0.20.0"
-regex = "1.13.1"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
@@ -127,6 +123,8 @@ winresource = "0.1"
 
 [dev-dependencies]
 tempfile.workspace = true
+# help.rs's tests check the guide's links.
+regex = "1.13.1"
 # secrets.rs's test that no secret reaches the log.
 tracing-subscriber.workspace = true
 # The command line's tests (tests/cli_*.rs) download from it.

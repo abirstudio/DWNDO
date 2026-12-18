@@ -4475,7 +4475,6 @@ dependencies = [
  "regex",
  "reqwest 0.13.5",
  "rfd",
- "roxmltree",
  "security-framework",
  "serde",
  "serde_json",

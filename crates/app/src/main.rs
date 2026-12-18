@@ -35,8 +35,6 @@ mod queue;
 mod quota;
 mod regional;
 mod renderer;
-mod rss;
-mod rssdlg;
 mod scale;
 mod scheduler;
 mod schemes;

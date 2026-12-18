@@ -133,8 +133,6 @@ enum Cmd {
     Options,
     /// File → Add batch download (true: from the clipboard).
     Batch(bool),
-    /// Tasks → RSS feeds…, #39: true opens it on its Download rules tab.
-    RssFeeds(bool),
     /// Right-click → Refresh download address: open the source page, edit the address.
     RefreshAddress,
     /// Right-click → Verify checksum… (beyond IDM).
@@ -155,11 +153,6 @@ enum Cmd {
     /// Header right-click → Reset columns.
     ResetColumns,
     None,
-}
-
-/// What an RSS fetch sends back to the app (`App::rss_tick`).
-enum RssEvent {
-    Fetched(u64, Result<crate::rss::Parsed, String>),
 }
 
 /// A download's standing (a gone one counts as complete: nothing to start).
@@ -448,12 +441,6 @@ pub struct App {
     /// Verify checksum windows, one per download.
     checksums: Vec<crate::checksum::ChecksumDialog>,
     batch: Option<crate::batch::Batch>,
-    /// RSS feeds and their download rules (#39, rss.rs), kept in rss.json; the window; the
-    /// feeds being fetched; what the fetches sent back (`rss_tick`).
-    rss: crate::rss::Store,
-    rss_dlg: Option<crate::rssdlg::RssWindow>,
-    rss_busy: std::collections::HashSet<u64>,
-    rss_events: std::sync::Arc<std::sync::Mutex<Vec<RssEvent>>>,
     /// Free space where downloads go, and when it was last looked up (`free_space`).
     free_space: std::sync::Arc<std::sync::Mutex<(Option<Instant>, Option<u64>)>>,
     /// Options → Proxy / Socks → Network adapter (#35): the watch, the route seen last frame, and
@@ -927,12 +914,6 @@ impl App {
             properties: Vec::new(),
             checksums: Vec::new(),
             batch: None,
-            rss: crate::rss::Store::path()
-                .map(|p| crate::rss::Store::load(&p))
-                .unwrap_or_default(),
-            rss_dlg: None,
-            rss_busy: Default::default(),
-            rss_events: Default::default(),
             free_space: Default::default(),
             netwatch: Default::default(),
             route: mdm_engine::Route::Any,
@@ -1585,8 +1566,6 @@ impl App {
             // starts again (renderer.rs).
             #[cfg(gpu)]
             "renderer-lost" if crate::offscreen() => crate::renderer::test_device_lost(),
-            // rss:rules opens it on its Download rules tab.
-            "rss" => self.run(Cmd::RssFeeds(tab == "rules"), None, ctx),
             // category:Music / category-delete:Music — the Categories right-click menu's
             // Properties and Delete for a category by name (#93; the docs' shots and checks);
             // category-remove:Music opens Delete with "Remove its downloads" chosen.
@@ -2626,79 +2605,6 @@ impl App {
         }
     }
 
-    /// RSS (#39), every 2 s: what fetches sent back (new articles through the rules), then
-    /// the feeds that are due fetched.
-    fn rss_tick(&mut self) {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs() as i64);
-        let events = std::mem::take(&mut *self.rss_events.lock().unwrap());
-        let mut save = false;
-        for ev in events {
-            match ev {
-                RssEvent::Fetched(id, res) => {
-                    self.rss_busy.remove(&id);
-                    save = true;
-                    match res {
-                        Ok(parsed) => {
-                            let _ = self.rss.fetched(id, parsed, now);
-                        }
-                        Err(e) => {
-                            tracing::warn!("rss: feed {id}: {e}");
-                            self.rss.failed(id, e, now);
-                        }
-                    }
-                }
-            }
-        }
-        for id in self.rss.due(now) {
-            self.rss_fetch(id);
-        }
-        if save {
-            self.save_rss();
-        }
-    }
-
-    fn save_rss(&self) {
-        if let Some(path) = crate::rss::Store::path()
-            && let Err(e) = self.rss.save(&path)
-        {
-            tracing::warn!("rss: {} not saved: {e}", path.display());
-        }
-    }
-
-    /// Fetch feed `id` in the background (once at a time), with DWNDO's own connection settings.
-    fn rss_fetch(&mut self, id: u64) {
-        let Some(feed) = self.rss.feeds.iter().find(|f| f.id == id) else {
-            return;
-        };
-        if !self.rss_busy.insert(id) {
-            return;
-        }
-        let url = feed.url.clone();
-        let out = self.rss_events.clone();
-        self.rt.spawn(async move {
-            let res = match url::Url::parse(&url) {
-                Ok(url) => match mdm_engine::http_client(&crate::settings::own_net(), &url) {
-                    Ok(client) => match client.get(url).send().await {
-                        Ok(r) => match r.bytes().await {
-                            Ok(bytes) if bytes.len() as u64 <= crate::rss::MAX_FEED => {
-                                crate::rss::parse(&String::from_utf8_lossy(&bytes))
-                            }
-                            // i18n: RSS: a feed bigger than DWNDO reads (5 MB)
-                            Ok(_) => Err(crate::i18n::t("larger than a feed can be").to_owned()),
-                            Err(e) => Err(e.to_string()),
-                        },
-                        Err(e) => Err(e.to_string()),
-                    },
-                    Err(e) => Err(e.to_string()),
-                },
-                Err(e) => Err(e.to_string()),
-            };
-            out.lock().unwrap().push(RssEvent::Fetched(id, res));
-        });
-    }
-
     /// Batch download → OK: every address goes to the main download queue (IDM's default; its
     /// queue selection panel is not built yet).
     fn add_batch(&mut self, added: crate::batch::Added) {
@@ -3510,11 +3416,6 @@ impl App {
                     self.tell_friend = Some(crate::help::TellFriend::new());
                 }
             }
-            Cmd::RssFeeds(rules) => {
-                if self.rss_dlg.is_none() {
-                    self.rss_dlg = Some(crate::rssdlg::RssWindow::new(&self.rss, rules));
-                }
-            }
             Cmd::Batch(clipboard) => {
                 if self.batch.is_none() {
                     self.batch = Some(crate::batch::Batch::new(clipboard));
@@ -3789,8 +3690,6 @@ impl App {
                     true,
                     false,
                 ),
-                // i18n: Tasks menu: the RSS feeds window (feeds of torrents, and rules that add them)
-                I("&RSS feeds...", Cmd::RssFeeds(false), true, false),
                 Sep,
                 I(
                     "Show &drop target",
@@ -6004,29 +5903,6 @@ impl App {
         {
             self.notice = None;
         }
-        if let Some(w) = &mut self.rss_dlg {
-            match w.show(ctx, &mut self.rss, &self.rss_busy) {
-                Outcome::Open => {}
-                Outcome::Closed => {
-                    self.rss_dlg = None;
-                    self.save_rss();
-                }
-                Outcome::Done(crate::rssdlg::Act::Saved) => self.save_rss(),
-                Outcome::Done(crate::rssdlg::Act::Refresh(ids)) => {
-                    self.save_rss();
-                    let ids = if ids.is_empty() {
-                        self.rss.feeds.iter().map(|f| f.id).collect()
-                    } else {
-                        ids
-                    };
-                    for id in ids {
-                        self.rss_fetch(id);
-                    }
-                }
-                // Torrent downloads are no longer part of DWNDO.
-                Outcome::Done(crate::rssdlg::Act::Download(_)) => {}
-            }
-        }
         if let Some(b) = &mut self.batch {
             match b.show(ctx) {
                 Outcome::Open => {}
@@ -6266,7 +6142,6 @@ impl App {
                 self.queues.len(),
                 ctx.pixels_per_point(),
             );
-            self.rss_tick();
             // Minimized, the windows these open (Download complete, a limit's notice, Download
             // File Info for a copied link, an update) are made by a pass of the main window's
             // UI, which egui runs then only when asked: every 2 s, as the clock repaints.

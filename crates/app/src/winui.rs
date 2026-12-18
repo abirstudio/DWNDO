@@ -1239,7 +1239,6 @@ pub struct RowEvents {
 
 /// How [`row_list`] drew a row's background: the row's text goes in `ink`.
 pub struct RowLook {
-    pub selected: bool,
     pub ink: Color32,
     /// What a screen reader says for the row: the row's painter sets it (its text, e.g. a
     /// file's name and size). Left empty, the row is read without a name.
@@ -1463,7 +1462,6 @@ pub fn row_list(
             ev.context = Some((i, at));
         }
         let mut look = RowLook {
-            selected,
             ink: if selected && focused {
                 SELECTION_TEXT()
             } else {
