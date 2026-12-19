@@ -428,7 +428,7 @@ fn draw_wide(
         with_alpha(p.accent, 0.78 + 0.22 * vh),
     );
     if va.clicked() {
-        app.notify("The full connection table lives in Properties, not in this prototype");
+        app.notify("The full connection table is not available yet");
     }
     va.widget_info(|| egui::WidgetInfo::labeled(Role::Button, true, "View all connections"));
 }

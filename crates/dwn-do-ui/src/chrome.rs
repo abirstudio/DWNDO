@@ -258,7 +258,7 @@ fn nav_item(
     if resp.clicked() && app.nav != nav {
         app.nav = nav;
         if nav != Nav::Downloads {
-            app.notify(format!("{label} is not part of this shell prototype"));
+            app.notify(format!("{label} is not built yet"));
         }
     }
     resp.widget_info(|| egui::WidgetInfo::selected(Role::Button, true, active, label));
@@ -328,7 +328,7 @@ pub fn status_bar(app: &mut App, ui: &mut Ui, rect: Rect) {
     );
     let limiter = limiter.on_hover_text("Speed limiter");
     if limiter.clicked() {
-        app.notify("Speed limiter: unlimited (the popover is not part of this prototype)");
+        app.notify("The speed limiter is not in this build yet");
     }
 
     let total = app.backend.total_speed();
@@ -602,7 +602,7 @@ pub fn placeholder_view(app: &mut App, ui: &mut Ui, content_rect: Rect) {
         &painter,
         pos2(x, y + 38.0),
         Align2::LEFT_TOP,
-        "Not built in this prototype. The shell review covers the Downloads view,",
+        "Not built yet. The Downloads view and the Settings page work today;",
         fonts::font(10.5, Weight::Regular),
         p.text_muted,
     );
@@ -610,7 +610,7 @@ pub fn placeholder_view(app: &mut App, ui: &mut Ui, content_rect: Rect) {
         &painter,
         pos2(x, y + 54.0),
         Align2::LEFT_TOP,
-        "the title bar, the sidebar, the details drawer and the status bar.",
+        "the title bar, the sidebar, the details drawer and the status bar work everywhere.",
         fonts::font(10.5, Weight::Regular),
         p.text_muted,
     );
