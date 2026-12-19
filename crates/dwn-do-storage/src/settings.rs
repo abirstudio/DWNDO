@@ -21,6 +21,14 @@ pub struct Settings {
     pub max_active: usize,
     /// The speed limit in KB/s for all downloads; 0 is no limit.
     pub speed_limit_kb: u64,
+    /// Ask before a download is removed.
+    pub confirm_remove: bool,
+    /// When removing: also delete the file.
+    pub remove_files: bool,
+    /// After a download completes: open its file.
+    pub open_file_on_complete: bool,
+    /// After a download completes: show its folder, the file selected.
+    pub open_folder_on_complete: bool,
 }
 
 impl Default for Settings {
@@ -31,6 +39,10 @@ impl Default for Settings {
             max_connections: 8,
             max_active: 3,
             speed_limit_kb: 0,
+            confirm_remove: true,
+            remove_files: false,
+            open_file_on_complete: false,
+            open_folder_on_complete: false,
         }
     }
 }
@@ -51,6 +63,14 @@ impl Settings {
                 .get("speed_limit_kb")
                 .and_then(|v| v.as_u64())
                 .unwrap_or(0),
+            confirm_remove: value
+                .get("confirm_delete")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true),
+            remove_files: value
+                .get("delete_files_too")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false),
             ..Settings::default()
         };
         // The old categories each had a folder; General's is where plain downloads went.
@@ -119,6 +139,8 @@ mod tests {
             "max_connections": 16,
             "speed_limit_kb": 77,
             "speed_limit_on": true,
+            "confirm_delete": false,
+            "delete_files_too": true,
             "category_dirs": [["Compressed", "D:\\C"], ["General", "D:\\In"]],
             "torrent_settings": {"share": true},
             "debrid_accounts": [{"service": "real-debrid"}]
@@ -127,6 +149,8 @@ mod tests {
         assert_eq!(s.language.as_deref(), Some("de"));
         assert_eq!(s.max_connections, 16);
         assert_eq!(s.speed_limit_kb, 77);
+        assert!(!s.confirm_remove);
+        assert!(s.remove_files);
         assert_eq!(s.download_dir, Some(PathBuf::from(r"D:\In")));
         assert_eq!(
             Settings::from_legacy(&serde_json::json!({})),

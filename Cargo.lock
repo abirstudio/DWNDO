@@ -1616,6 +1616,7 @@ dependencies = [
  "egui",
  "log",
  "mdm-labserver",
+ "open",
  "tempfile",
  "tokio",
  "url",

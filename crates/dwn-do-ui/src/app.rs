@@ -66,6 +66,12 @@ pub struct AddUrl {
     pub focus: bool,
 }
 
+/// The remove question: which row, and whether its file goes too.
+pub struct RemoveAsk {
+    pub id: u32,
+    pub delete_file: bool,
+}
+
 pub struct App {
     pub backend: Box<dyn ShellBackend>,
     pub mode: Mode,
@@ -83,6 +89,8 @@ pub struct App {
     pub notice: Option<(String, Instant)>,
     /// The Add URL dialog, when open.
     pub add_url: Option<AddUrl>,
+    /// The remove question, when open.
+    pub remove_ask: Option<RemoveAsk>,
     started: Instant,
     last_tick: Instant,
     frames: u64,
@@ -181,6 +189,7 @@ impl App {
             drawer_last: selected,
             notice: None,
             add_url: None,
+            remove_ask: None,
             started,
             last_tick: Instant::now(),
             frames: 0,
@@ -441,9 +450,139 @@ impl App {
         }
     }
 
+    /// Remove a download, asking first when the settings say so.
+    pub fn ask_remove(&mut self, id: u32) {
+        let prefs = self.backend.preferences();
+        if prefs.confirm_remove {
+            self.remove_ask = Some(RemoveAsk {
+                id,
+                delete_file: prefs.remove_files,
+            });
+            return;
+        }
+        self.do_remove(id, prefs.remove_files);
+    }
+
+    /// Remove now (with its file, if asked), and say so.
+    pub fn do_remove(&mut self, id: u32, delete_file: bool) {
+        let removed = if delete_file {
+            self.backend.remove_files(id)
+        } else {
+            self.backend.remove(id)
+        };
+        if removed {
+            if self.selected == Some(id) {
+                self.selected = None;
+            }
+            if self.drawer_last == Some(id) {
+                self.drawer_last = None;
+            }
+            self.notify("Download removed");
+        }
+    }
+
+    /// The remove question over everything: which download, and whether its file goes too.
+    fn remove_dialog(&mut self, ctx: &egui::Context) {
+        let Some(mut ask) = self.remove_ask.take() else {
+            return;
+        };
+        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+            return;
+        }
+        let p = self.palette;
+        let reduced = self.reduced_motion;
+        let screen = ctx.content_rect();
+        let panel = Rect::from_center_size(screen.center(), vec2(420.0, 150.0));
+        let name = self.backend.get(ask.id).map(|d| d.name).unwrap_or_default();
+        let mut remove = false;
+        let mut cancel = false;
+        egui::Area::new(Id::unique("remove-dialog"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(screen.min)
+            .show(ctx, |ui| {
+                ui.set_min_size(screen.size());
+                ui.interact(screen, Id::unique("remove-block"), Sense::click());
+                let painter = ui.painter().clone();
+                painter.rect_filled(screen, 0.0, egui::Color32::from_black_alpha(90));
+                painter.rect_filled(panel, egui::CornerRadius::same(12), p.surface);
+                painter.rect_stroke(
+                    panel,
+                    egui::CornerRadius::same(12),
+                    egui::Stroke::new(1.0, p.border),
+                    egui::StrokeKind::Inside,
+                );
+                paint::text(
+                    &painter,
+                    pos2(panel.left() + 18.0, panel.top() + 24.0),
+                    egui::Align2::LEFT_CENTER,
+                    "Remove download",
+                    fonts::font(14.0, Weight::SemiBold),
+                    p.text,
+                );
+                paint::text(
+                    &painter,
+                    pos2(panel.left() + 18.0, panel.top() + 46.0),
+                    egui::Align2::LEFT_CENTER,
+                    &name,
+                    fonts::font(11.0, Weight::Regular),
+                    p.text_muted,
+                );
+                if chrome::toggle(
+                    ui,
+                    &painter,
+                    pos2(panel.left() + 18.0, panel.top() + 78.0),
+                    "remove-dialog",
+                    "Also delete the file from disk",
+                    ask.delete_file,
+                    &p,
+                ) {
+                    ask.delete_file = !ask.delete_file;
+                }
+                let ok = Rect::from_min_size(
+                    pos2(panel.right() - 108.0, panel.bottom() - 46.0),
+                    vec2(90.0, 28.0),
+                );
+                let no = Rect::from_min_size(pos2(ok.left() - 78.0, ok.top()), vec2(70.0, 28.0));
+                if paint::pill(
+                    ui,
+                    Id::unique("remove-ok"),
+                    ok,
+                    "Remove",
+                    paint::PillKind::Danger,
+                    &p,
+                    reduced,
+                )
+                .clicked()
+                {
+                    remove = true;
+                }
+                if paint::pill(
+                    ui,
+                    Id::unique("remove-cancel"),
+                    no,
+                    "Cancel",
+                    paint::PillKind::Secondary,
+                    &p,
+                    reduced,
+                )
+                .clicked()
+                {
+                    cancel = true;
+                }
+            });
+        if remove {
+            let mut prefs = self.backend.preferences();
+            prefs.remove_files = ask.delete_file;
+            self.backend.set_preferences(prefs);
+            self.do_remove(ask.id, ask.delete_file);
+        } else if !cancel {
+            self.remove_ask = Some(ask);
+        }
+    }
+
     fn shortcuts(&mut self, ctx: &egui::Context) {
-        // The Add URL dialog takes the keys while it is open (its own method reads them).
-        if self.add_url.is_some() {
+        // The dialogs take the keys while they are open (their own methods read them).
+        if self.add_url.is_some() || self.remove_ask.is_some() {
             return;
         }
         if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::N)) {
@@ -485,10 +624,8 @@ impl App {
         }
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Delete))
             && let Some(id) = self.selected
-            && self.backend.remove(id)
         {
-            self.selected = None;
-            self.notify("Download removed · press R to reset the demo");
+            self.ask_remove(id);
         }
     }
 
@@ -562,6 +699,7 @@ impl App {
             self.notice = None;
         }
         self.add_url_dialog(&ctx);
+        self.remove_dialog(&ctx);
         self.shortcuts(&ctx);
 
         let screen = ui.max_rect();
@@ -635,6 +773,7 @@ impl App {
                 downloads::show(self, ui, content_rect);
                 drawer::show(self, ui, content_rect);
             }
+            Nav::Settings => chrome::settings_view(self, ui, content_rect),
             _ => chrome::placeholder_view(self, ui, content_rect),
         }
         chrome::status_bar(self, ui, status_rect);
@@ -793,5 +932,52 @@ mod tests {
         let state = app.add_url.as_ref().unwrap();
         assert!(state.error.is_some());
         assert!(state.focus, "the field is focused to try again");
+    }
+
+    #[test]
+    fn the_settings_view_and_the_remove_dialog_draw() {
+        let ctx = egui::Context::default();
+        let mut app = App::with_backend(
+            &ctx,
+            Instant::now(),
+            Mode::Dark,
+            false,
+            None,
+            true,
+            Box::new(Model::new()),
+        );
+        app.nav = Nav::Settings;
+        frame(&mut app);
+        let id = app.backend.rows()[0].id;
+        app.ask_remove(id);
+        assert!(app.remove_ask.is_some());
+        frame(&mut app);
+    }
+
+    #[test]
+    fn removing_asks_when_the_settings_say_so() {
+        let ctx = egui::Context::default();
+        let mut app = App::with_backend(
+            &ctx,
+            Instant::now(),
+            Mode::Dark,
+            false,
+            None,
+            true,
+            Box::new(Model::new()),
+        );
+        let id = app.backend.rows()[0].id;
+        // Default: it asks first and nothing goes yet.
+        app.ask_remove(id);
+        assert!(app.remove_ask.is_some());
+        assert!(app.backend.get(id).is_some());
+        // Told not to ask: it removes at once.
+        let mut prefs = app.backend.preferences();
+        prefs.confirm_remove = false;
+        app.backend.set_preferences(prefs);
+        app.remove_ask = None;
+        app.ask_remove(id);
+        assert!(app.backend.get(id).is_none());
+        assert_ne!(app.selected, Some(id));
     }
 }

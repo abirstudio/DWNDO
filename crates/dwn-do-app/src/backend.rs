@@ -12,7 +12,7 @@ use dwn_do_model::backend::DownloadList;
 use dwn_do_model::{Download as Saved, DownloadEvent, DownloadId, Status as SavedStatus};
 use dwn_do_storage::{ResumeState, SavedList, Settings};
 use dwn_do_transport::Transport;
-use dwn_do_ui::backend::ShellBackend;
+use dwn_do_ui::backend::{Preferences, ShellBackend};
 use dwn_do_ui::model::{Download as View, Kind, Segment as ViewSegment, Status as ViewStatus};
 
 /// How many speed samples the sparkline keeps (as the shell draws it).
@@ -106,6 +106,14 @@ impl RealBackend {
         all.extend(self.kept.iter().cloned());
         all.sort_by_key(|d| d.id);
         all
+    }
+
+    /// A row's file path.
+    fn file_of(&self, id: u32) -> Option<PathBuf> {
+        self.snapshot()
+            .into_iter()
+            .find(|d| d.id.0 as u32 == id)
+            .map(|d| d.folder.join(&d.name))
     }
 
     /// Write the list now.
@@ -276,8 +284,18 @@ impl ShellBackend for RealBackend {
 
     fn advance(&mut self, _dt: f64) {
         while let Ok(event) = self.events.try_recv() {
-            if !matches!(event, DownloadEvent::Progress { .. }) {
-                self.dirty = true;
+            match event {
+                DownloadEvent::Completed { path, .. } => {
+                    self.dirty = true;
+                    // The completion actions: the file first, the folder can always be shown.
+                    if self.settings.open_file_on_complete {
+                        let _ = open::that(&path);
+                    } else if self.settings.open_folder_on_complete {
+                        let _ = show_in_folder(&path);
+                    }
+                }
+                DownloadEvent::Progress { .. } => {}
+                _ => self.dirty = true,
             }
         }
         self.history.push(self.engine.total_speed() as f32);
@@ -309,6 +327,89 @@ impl ShellBackend for RealBackend {
         });
         self.dirty = true;
         Ok(())
+    }
+
+    fn preferences(&self) -> Preferences {
+        Preferences {
+            max_active: self.settings.max_active,
+            confirm_remove: self.settings.confirm_remove,
+            remove_files: self.settings.remove_files,
+            open_file_on_complete: self.settings.open_file_on_complete,
+            open_folder_on_complete: self.settings.open_folder_on_complete,
+        }
+    }
+
+    fn set_preferences(&mut self, prefs: Preferences) {
+        self.settings.max_active = prefs.max_active;
+        self.settings.confirm_remove = prefs.confirm_remove;
+        self.settings.remove_files = prefs.remove_files;
+        self.settings.open_file_on_complete = prefs.open_file_on_complete;
+        self.settings.open_folder_on_complete = prefs.open_folder_on_complete;
+        self.engine.set_max_active(prefs.max_active);
+        if let Err(e) = self
+            .settings
+            .save(&self.path.with_file_name("settings.json"))
+        {
+            eprintln!("dwndo: the settings were not saved ({e})");
+        }
+    }
+
+    fn open_file(&mut self, id: u32) -> Result<(), String> {
+        let path = self.file_of(id).ok_or("No such download")?;
+        if !path.exists() {
+            return Err("The file is not there yet".into());
+        }
+        open::that(&path).map_err(|e| format!("Can't open {}: {e}", path.display()))
+    }
+
+    fn open_folder(&mut self, id: u32) -> Result<(), String> {
+        let path = self.file_of(id).ok_or("No such download")?;
+        show_in_folder(&path)
+    }
+
+    fn remove_files(&mut self, id: u32) -> bool {
+        let Some(row) = self.snapshot().into_iter().find(|d| d.id.0 as u32 == id) else {
+            return false;
+        };
+        let path = row.folder.join(&row.name);
+        // A running download's file is open: the row goes and the file stays.
+        let live = matches!(row.status, SavedStatus::Downloading | SavedStatus::Queued);
+        self.dirty = true;
+        let removed = if self.engine.remove(DownloadId(id as u64)) {
+            true
+        } else {
+            let before = self.kept.len();
+            self.kept.retain(|d| d.id.0 as u32 != id);
+            self.kept.len() != before
+        };
+        if removed && !live {
+            ResumeState::remove(&path);
+            if let Err(e) = std::fs::remove_file(&path)
+                && e.kind() != std::io::ErrorKind::NotFound
+            {
+                eprintln!("dwndo: {} was not deleted ({e})", path.display());
+            }
+        }
+        removed
+    }
+}
+
+/// Show `path` in its folder with the file selected (Windows' Explorer), or the folder itself.
+fn show_in_folder(path: &Path) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let arg = format!("/select,\"{}\"", path.display());
+        std::process::Command::new("explorer.exe")
+            .raw_arg(arg)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Can't open the folder: {e}"))
+    }
+    #[cfg(not(windows))]
+    {
+        let dir = path.parent().unwrap_or(path);
+        open::that(dir).map_err(|e| format!("Can't open the folder: {e}"))
     }
 }
 
@@ -520,6 +621,43 @@ mod tests {
         let mut want = vec![0u8; 1024 * 1024];
         mdm_labserver::content::fill(8, 0, &mut want);
         assert_eq!(file, want);
+    }
+
+    #[test]
+    fn preferences_are_saved_and_a_removal_can_delete_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("downloads.json");
+        let file = dir.path().join("done.bin");
+        std::fs::write(&file, b"data").unwrap();
+        let kept = Saved {
+            status: SavedStatus::Complete,
+            folder: dir.path().to_owned(),
+            name: "done.bin".into(),
+            ..dwn_do_model::Download::example(1)
+        };
+        dwn_do_storage::save(&path, &SavedList::new(2, vec![kept])).unwrap();
+        let mut backend = RealBackend::open(path, dir.path().to_owned());
+        let prefs = Preferences {
+            max_active: 2,
+            confirm_remove: false,
+            remove_files: true,
+            ..Preferences::default()
+        };
+        backend.set_preferences(prefs);
+        assert_eq!(backend.preferences(), prefs);
+        let saved = Settings::load(&dir.path().join("settings.json"));
+        assert_eq!(
+            (saved.max_active, saved.confirm_remove, saved.remove_files),
+            (2, false, true)
+        );
+        let id = backend.rows()[0].id;
+        // A file that is gone is not opened.
+        std::fs::remove_file(&file).unwrap();
+        assert!(backend.open_file(id).is_err());
+        std::fs::write(&file, b"data").unwrap();
+        assert!(backend.remove_files(id));
+        assert!(!file.exists(), "the file is deleted");
+        assert!(backend.rows().is_empty());
     }
 
     #[tokio::test]

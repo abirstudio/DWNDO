@@ -4,6 +4,33 @@
 
 use crate::model::{Download, Kind, Model, Status, segments_for};
 
+/// The shell's settings: what the Settings view shows and changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Preferences {
+    /// Downloads that may run at once.
+    pub max_active: usize,
+    /// Ask before a download is removed.
+    pub confirm_remove: bool,
+    /// When removing: also delete the file (the first state of the question).
+    pub remove_files: bool,
+    /// After a download completes, open its file.
+    pub open_file_on_complete: bool,
+    /// After a download completes, show its folder (the file selected).
+    pub open_folder_on_complete: bool,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            max_active: 3,
+            confirm_remove: true,
+            remove_files: false,
+            open_file_on_complete: false,
+            open_folder_on_complete: false,
+        }
+    }
+}
+
 /// What the shell needs from its backend.
 pub trait ShellBackend {
     /// Every row, in list order.
@@ -30,6 +57,16 @@ pub trait ShellBackend {
     fn reset(&mut self);
     /// Add an address to the list. The error says why not (not a web address…).
     fn add(&mut self, url: &str) -> Result<(), String>;
+    /// The settings in force.
+    fn preferences(&self) -> Preferences;
+    /// Change the settings.
+    fn set_preferences(&mut self, prefs: Preferences);
+    /// Open a row's file with its program.
+    fn open_file(&mut self, id: u32) -> Result<(), String>;
+    /// Show a row's file in its folder, selected.
+    fn open_folder(&mut self, id: u32) -> Result<(), String>;
+    /// Remove a row and delete its file.
+    fn remove_files(&mut self, id: u32) -> bool;
 }
 
 impl ShellBackend for Model {
@@ -75,11 +112,33 @@ impl ShellBackend for Model {
 
     fn reset(&mut self) {
         let idle = std::env::var("DWNDO_SPIKE_IDLE").is_ok_and(|v| !v.is_empty() && v != "0");
+        let prefs = self.prefs;
         *self = if idle {
             Model::new_idle()
         } else {
             Model::new()
         };
+        self.prefs = prefs;
+    }
+
+    fn preferences(&self) -> Preferences {
+        self.prefs
+    }
+
+    fn set_preferences(&mut self, prefs: Preferences) {
+        self.prefs = prefs;
+    }
+
+    fn open_file(&mut self, _id: u32) -> Result<(), String> {
+        Err("Opening files is not part of the demo".into())
+    }
+
+    fn open_folder(&mut self, _id: u32) -> Result<(), String> {
+        Err("Opening folders is not part of the demo".into())
+    }
+
+    fn remove_files(&mut self, id: u32) -> bool {
+        Model::remove(self, id)
     }
 
     fn add(&mut self, url: &str) -> Result<(), String> {

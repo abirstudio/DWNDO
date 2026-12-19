@@ -615,10 +615,7 @@ fn actions_wide(
             )
             .clicked()
             {
-                app.backend.remove(d.id);
-                app.selected = None;
-                app.drawer_last = None;
-                app.notify("Download removed · press R to reset the demo");
+                app.ask_remove(d.id);
             }
         }
         Status::Paused | Status::Error => {
@@ -649,10 +646,7 @@ fn actions_wide(
             )
             .clicked()
             {
-                app.backend.remove(d.id);
-                app.selected = None;
-                app.drawer_last = None;
-                app.notify("Download removed · press R to reset the demo");
+                app.ask_remove(d.id);
             }
         }
         Status::Queued => {
@@ -683,10 +677,7 @@ fn actions_wide(
             )
             .clicked()
             {
-                app.backend.remove(d.id);
-                app.selected = None;
-                app.drawer_last = None;
-                app.notify("Download removed · press R to reset the demo");
+                app.ask_remove(d.id);
             }
         }
         Status::Done => {
@@ -701,8 +692,9 @@ fn actions_wide(
                 reduced,
             )
             .clicked()
+                && let Err(why) = app.backend.open_file(d.id)
             {
-                app.notify("Open file is not part of this shell prototype");
+                app.notify(why);
             }
             bx += 88.0 + gap;
             let r = Rect::from_min_size(pos2(bx, y), vec2(100.0, h));
@@ -716,8 +708,9 @@ fn actions_wide(
                 reduced,
             )
             .clicked()
+                && let Err(why) = app.backend.open_folder(d.id)
             {
-                app.notify("Open folder is not part of this shell prototype");
+                app.notify(why);
             }
         }
     }
@@ -739,10 +732,7 @@ fn actions_narrow(
     let gap = 6.0;
     let right = x + width;
     let remove = |app: &mut App| {
-        app.backend.remove(d.id);
-        app.selected = None;
-        app.drawer_last = None;
-        app.notify("Download removed · press R to reset the demo");
+        app.ask_remove(d.id);
     };
     match d.status {
         Status::Downloading | Status::Paused | Status::Error => {
@@ -824,8 +814,9 @@ fn actions_narrow(
                 reduced,
             )
             .clicked()
+                && let Err(why) = app.backend.open_folder(d.id)
             {
-                app.notify("Open folder is not part of this shell prototype");
+                app.notify(why);
             }
             let file = Rect::from_min_size(pos2(right - 96.0 - gap - 82.0, y), vec2(82.0, h));
             if paint::pill(
@@ -838,8 +829,9 @@ fn actions_narrow(
                 reduced,
             )
             .clicked()
+                && let Err(why) = app.backend.open_file(d.id)
             {
-                app.notify("Open file is not part of this shell prototype");
+                app.notify(why);
             }
         }
     }

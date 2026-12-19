@@ -21,6 +21,7 @@ dwn-do-ui.workspace = true
 eframe.workspace = true
 egui.workspace = true
 log = "0.4"
+open.workspace = true
 tokio.workspace = true
 url.workspace = true
 

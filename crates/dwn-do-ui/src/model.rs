@@ -190,6 +190,8 @@ pub struct Model {
     pub downloads: Vec<Download>,
     /// Recent total speeds (bytes per second), oldest first, sampled at 5 Hz.
     pub history: Vec<f32>,
+    /// The shell's settings, as the Settings view changes them.
+    pub prefs: crate::backend::Preferences,
     hist_accum: f64,
 }
 
@@ -260,6 +262,7 @@ impl Model {
             downloads,
             history: Vec::with_capacity(HISTORY_LEN),
             hist_accum: 0.0,
+            prefs: Default::default(),
         };
         // A gentle pre-roll so the sparkline has shape on the first frame.
         let total = model.total_speed();

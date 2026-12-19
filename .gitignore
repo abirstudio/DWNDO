@@ -19,3 +19,6 @@ node_modules/
 
 # Keys (API keys, signing keys): never committed.
 /k/
+
+# Runtime download folder (the app's default used to resolve here)
+/Downloads/

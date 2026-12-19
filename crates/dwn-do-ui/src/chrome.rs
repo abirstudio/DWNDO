@@ -1,15 +1,15 @@
 //! Custom title bar, sidebar and status bar.
 
 use egui::{
-    Align2, Color32, CornerRadius, Id, Rect, Response, Role, Sense, Ui, Vec2, ViewportCommand,
-    pos2, vec2,
+    Align2, Color32, CornerRadius, Id, Painter, Pos2, Rect, Response, Role, Sense, Stroke,
+    StrokeKind, Ui, Vec2, ViewportCommand, pos2, vec2,
 };
 
 use crate::app::{App, Nav};
 use crate::fonts::{self, Weight};
 use crate::model::{self, Status};
 use crate::paint::{self, Icon, anim};
-use crate::theme::with_alpha;
+use crate::theme::{Palette, with_alpha};
 
 const CLOSE_HOVER: Color32 = Color32::from_rgb(0xC4, 0x2B, 0x1C);
 
@@ -385,6 +385,205 @@ pub fn status_bar(app: &mut App, ui: &mut Ui, rect: Rect) {
     }
 }
 
+/// The Settings view: the shell's preferences, each row acting at once.
+pub fn settings_view(app: &mut App, ui: &mut Ui, content_rect: Rect) {
+    let p = app.palette;
+    let reduced = app.reduced_motion;
+    let mut prefs = app.backend.preferences();
+    let mut changed = false;
+    let painter = ui.painter().clone();
+    let x = content_rect.left() + 22.0;
+    let y = content_rect.top() + 14.0;
+    paint::tracked(
+        &painter,
+        pos2(x, y),
+        Align2::LEFT_TOP,
+        "Settings",
+        fonts::font(26.0, Weight::SemiBold),
+        p.text,
+        -0.52,
+    );
+
+    // ---- Queue ----
+    paint::micro(&painter, pos2(x, y + 50.0), Align2::LEFT_TOP, "QUEUE", &p);
+    let row = y + 74.0;
+    paint::text(
+        &painter,
+        pos2(x, row),
+        Align2::LEFT_CENTER,
+        "Downloads at once",
+        fonts::font(11.5, Weight::Regular),
+        p.text,
+    );
+    let minus = Rect::from_min_size(pos2(x + 190.0, row - 13.0), vec2(26.0, 26.0));
+    let plus = Rect::from_min_size(pos2(x + 254.0, row - 13.0), vec2(26.0, 26.0));
+    paint::text(
+        &painter,
+        pos2(x + 235.0, row),
+        Align2::CENTER_CENTER,
+        &prefs.max_active.to_string(),
+        fonts::font(12.0, Weight::SemiBold),
+        p.text,
+    );
+    if paint::pill(
+        ui,
+        Id::unique("pref-minus"),
+        minus,
+        "-",
+        paint::PillKind::Secondary,
+        &p,
+        reduced,
+    )
+    .clicked()
+        && prefs.max_active > 1
+    {
+        prefs.max_active -= 1;
+        changed = true;
+    }
+    if paint::pill(
+        ui,
+        Id::unique("pref-plus"),
+        plus,
+        "+",
+        paint::PillKind::Secondary,
+        &p,
+        reduced,
+    )
+    .clicked()
+        && prefs.max_active < 16
+    {
+        prefs.max_active += 1;
+        changed = true;
+    }
+
+    // ---- Removing ----
+    paint::micro(
+        &painter,
+        pos2(x, y + 116.0),
+        Align2::LEFT_TOP,
+        "REMOVING",
+        &p,
+    );
+    let mut ty = y + 142.0;
+    if toggle(
+        ui,
+        &painter,
+        pos2(x, ty),
+        "settings",
+        "Ask before removing a download",
+        prefs.confirm_remove,
+        &p,
+    ) {
+        prefs.confirm_remove = !prefs.confirm_remove;
+        changed = true;
+    }
+    ty += 30.0;
+    if toggle(
+        ui,
+        &painter,
+        pos2(x, ty),
+        "settings",
+        "Also delete the file from disk",
+        prefs.remove_files,
+        &p,
+    ) {
+        prefs.remove_files = !prefs.remove_files;
+        changed = true;
+    }
+
+    // ---- Completion ----
+    paint::micro(
+        &painter,
+        pos2(x, y + 194.0),
+        Align2::LEFT_TOP,
+        "WHEN A DOWNLOAD COMPLETES",
+        &p,
+    );
+    ty = y + 220.0;
+    if toggle(
+        ui,
+        &painter,
+        pos2(x, ty),
+        "settings",
+        "Open the file",
+        prefs.open_file_on_complete,
+        &p,
+    ) {
+        prefs.open_file_on_complete = !prefs.open_file_on_complete;
+        changed = true;
+    }
+    ty += 30.0;
+    if toggle(
+        ui,
+        &painter,
+        pos2(x, ty),
+        "settings",
+        "Show it in its folder",
+        prefs.open_folder_on_complete,
+        &p,
+    ) {
+        prefs.open_folder_on_complete = !prefs.open_folder_on_complete;
+        changed = true;
+    }
+
+    if changed {
+        app.backend.set_preferences(prefs);
+    }
+}
+
+/// A checkbox row: the box and its label, the whole row clickable. Returns whether it was
+/// clicked (the caller flips its own value).
+pub fn toggle(
+    ui: &mut Ui,
+    painter: &Painter,
+    at: Pos2,
+    place: &'static str,
+    label: &str,
+    on: bool,
+    p: &Palette,
+) -> bool {
+    let row = Rect::from_min_size(pos2(at.x, at.y - 10.0), vec2(380.0, 24.0));
+    let resp = ui.interact(row, Id::unique((place, label)), Sense::click());
+    let box_ = Rect::from_min_size(pos2(at.x, at.y - 8.0), Vec2::splat(16.0));
+    painter.rect_filled(
+        box_,
+        CornerRadius::same(4),
+        if on { p.accent } else { p.content },
+    );
+    painter.rect_stroke(
+        box_,
+        CornerRadius::same(4),
+        Stroke::new(1.0, if on { p.accent } else { p.border }),
+        StrokeKind::Inside,
+    );
+    if on {
+        let ink = p.window;
+        painter.line_segment(
+            [
+                box_.left_top() + vec2(4.0, 8.0),
+                box_.left_top() + vec2(7.0, 11.0),
+            ],
+            Stroke::new(1.6, ink),
+        );
+        painter.line_segment(
+            [
+                box_.left_top() + vec2(7.0, 11.0),
+                box_.left_top() + vec2(12.0, 5.0),
+            ],
+            Stroke::new(1.6, ink),
+        );
+    }
+    paint::text(
+        painter,
+        pos2(at.x + 26.0, at.y),
+        Align2::LEFT_CENTER,
+        label,
+        fonts::font(11.5, Weight::Regular),
+        p.text,
+    );
+    resp.clicked()
+}
+
 /// Empty in-shell views for the sidebar entries the spike does not build.
 pub fn placeholder_view(app: &mut App, ui: &mut Ui, content_rect: Rect) {
     let p = app.palette;
@@ -394,8 +593,7 @@ pub fn placeholder_view(app: &mut App, ui: &mut Ui, content_rect: Rect) {
         Nav::Queues => "Queues",
         Nav::Scheduled => "Scheduled",
         Nav::History => "History",
-        Nav::Settings => "Settings",
-        Nav::Downloads => return,
+        Nav::Settings | Nav::Downloads => return,
     };
     let x = content_rect.left() + 22.0;
     let y = content_rect.top() + 14.0;
