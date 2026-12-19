@@ -28,7 +28,6 @@ pub enum Icon {
     PageConnection,
     PageProxy,
     PageLogins,
-    PageSounds,
     PageRegional,
 }
 
@@ -115,16 +114,11 @@ impl Icon {
                 r#"<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/>"#,
                 r#"<circle cx="16.5" cy="7.5" r=".5"/>"#,
             ),
-            // Lucide "volume-2".
             // Lucide "calendar-clock".
             Icon::PageRegional => concat!(
                 r#"<path d="M16 14v2.2l1.6 1"/><path d="M16 2v3"/><path d="M8 2v3"/>"#,
                 r#"<path d="M21 7.338V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h2.338"/>"#,
                 r#"<path d="M3 9h5.859"/><circle cx="16" cy="16" r="6"/>"#,
-            ),
-            Icon::PageSounds => concat!(
-                r#"<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/>"#,
-                r#"<path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/>"#,
             ),
         }
     }
@@ -146,7 +140,6 @@ impl Icon {
             Icon::PageSaveTo => ("#e6a817", "#c77a12"),
             Icon::PageProxy => ("#5b6fd6", "#8a5fd0"),
             Icon::PageLogins => ("#d9a514", "#9a7b2e"),
-            Icon::PageSounds => ("#8a5fd0", "#d05f9a"),
             Icon::PageRegional => ("#2f7fcf", "#3fa864"),
         }
     }
@@ -171,7 +164,6 @@ impl Icon {
             Icon::PageConnection => "page-connection",
             Icon::PageProxy => "page-proxy",
             Icon::PageLogins => "page-logins",
-            Icon::PageSounds => "page-sounds",
             Icon::PageRegional => "page-regional",
         }
     }
@@ -190,7 +182,6 @@ impl Icon {
                 (a.to_owned(), b.to_owned())
             }
             IconStyle::Mono => (to_hex(c.text), to_hex(c.text)),
-            IconStyle::Accent => (to_hex(c.accent), to_hex(c.accent)),
         }
     }
 
@@ -202,34 +193,9 @@ impl Icon {
         )
     }
 
-    /// The theme icon set's name for this icon (`crate::themeicons`), for the ones a set can
-    /// replace: the toolbar's.
-    fn need(self) -> Option<&'static str> {
-        Some(match self {
-            Icon::AddUrl => "tb-add-url",
-            Icon::Resume => "tb-resume",
-            Icon::Stop => "tb-stop",
-            Icon::StopAll => "tb-stop-all",
-            Icon::Delete => "tb-delete",
-            Icon::DeleteCompleted => "tb-delete-completed",
-            Icon::Options => "tb-options",
-            Icon::Scheduler => "tb-scheduler",
-            Icon::StartQueue => "tb-start-queue",
-            Icon::StopQueue => "tb-stop-queue",
-            _ => return None,
-        })
-    }
-
-    /// The icon, enabled or greyed: the theme's own where its icon set has one (a one-colour
-    /// icon in the text colour), else the classic outline.
+    /// The icon, enabled or greyed: its gradient as the theme's icon style says, or the flat
+    /// disabled grey.
     pub fn image(self, enabled: bool) -> Image<'static> {
-        let ink = crate::themeicons::ink(enabled);
-        if let Some((src, tint)) = self
-            .need()
-            .and_then(|need| crate::themeicons::source(need, 32.0, ink, enabled))
-        {
-            return Image::new(src).tint(tint);
-        }
         Image::new(self.source(enabled))
     }
 
@@ -250,7 +216,6 @@ impl Icon {
             (false, _) => (c.icon_disabled, c.icon_disabled_end),
             (true, IconStyle::Color) => (egui::Color32::TRANSPARENT, egui::Color32::TRANSPARENT),
             (true, IconStyle::Mono) => (c.text, c.text),
-            (true, IconStyle::Accent) => (c.accent, c.accent),
         };
         let key = (self, enabled, style, x.to_array(), y.to_array());
         MADE.with(|made| {

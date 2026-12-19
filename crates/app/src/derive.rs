@@ -3,8 +3,8 @@
 //! perceptual space), so hover and pressed shades step evenly whatever the colours, and text
 //! keeps WCAG 2.1's contrast: 4.5:1 for text, 3:1 for the accent and a control's edges.
 //!
-//! The classic look isn't derived: its roles are written out (`palette.rs`). Derived themes are
-//! the other built-ins and theme files that give `[light]` / `[dark]` seeds instead of roles.
+//! The classic look isn't derived: its roles are written out (`palette.rs`). The other built-ins
+//! derive their roles from seeds; the system's own colours seed Native.
 
 use egui::Color32;
 
@@ -26,23 +26,6 @@ pub struct Seeds {
     pub error: Color32,
     pub warning: Color32,
     pub success: Color32,
-}
-
-impl Seeds {
-    /// The seeds a palette was made from (or would be): its own roles of the same meaning.
-    pub fn of(p: &Palette) -> Self {
-        Seeds {
-            background: p.window,
-            surface: p.field,
-            header: p.header,
-            text: p.text,
-            accent: p.accent,
-            selection: Some(p.selection),
-            error: p.error,
-            warning: p.warning,
-            success: p.success,
-        }
-    }
 }
 
 // ---- colour arithmetic -----------------------------------------------------------------------

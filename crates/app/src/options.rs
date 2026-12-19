@@ -1,4 +1,4 @@
-//! Options (Downloads → Options, the toolbar's Options): IDM's configuration dialog, nine pages
+//! Options (Downloads → Options, the toolbar's Options): IDM's configuration dialog, eight pages
 //! in a two-row tab control (notes/ui-spec/options-dialog.md). Light in both modes, as IDM's.
 //! It edits a copy of the settings: OK applies it, the close box and Escape discard it.
 
@@ -24,13 +24,6 @@ pub const DUPLICATE: [&str; 4] = [
         "If existing file is complete, show download complete dialog; otherwise resume it.",
     ),
 ];
-const SOUND_EVENTS: [&str; 4] = [
-    crate::i18n::mark("Download complete"),
-    crate::i18n::mark("Download failed"),
-    crate::i18n::mark("Queue processing started"),
-    crate::i18n::mark("Queue processing stopped/finished"),
-];
-
 /// A small entry dialog opened from a page.
 enum Sub {
     /// Sites Logins → New / Edit: (row being edited, site/path, user, password).
@@ -162,8 +155,6 @@ pub struct OptionsDialog {
     /// The exceptions' and site logins' lists: scroll and selection.
     exc_rows: winui::RowList,
     login_rows: winui::RowList,
-    /// The Sounds list's scroll and selection.
-    sound_rows: winui::RowList,
     sub: Option<Sub>,
     /// Save to → New / Edit...: the category editor (D-021).
     cat_edit: Option<crate::categories::CategoryDialog>,
@@ -178,8 +169,8 @@ pub struct OptionsDialog {
 }
 
 impl OptionsDialog {
-    /// Open on tab `page` (the numbers in `tabs`: 0 General … 4 Connection, 5 Proxy / Socks,
-    /// 6 Sites Logins, 8 Sounds, 9 Regional); for `/show options:<tab>`.
+    /// Open on tab `page` (the numbers in `tabs`: 0 General ... 6 Sites Logins, 7 Regional);
+    /// for `/show options:<tab>`.
     pub fn on_page(mut self, page: usize) -> Self {
         self.page = page;
         self
@@ -213,7 +204,6 @@ impl OptionsDialog {
             category: 0,
             exc_rows: Default::default(),
             login_rows: Default::default(),
-            sound_rows: Default::default(),
             sub: None,
             set_up_seen: 0,
             cat_edit: None,
@@ -235,7 +225,7 @@ impl OptionsDialog {
             LIGHT_BG(),
             |ui, o| {
                 // Ctrl+Tab through the pages in the tabs' order.
-                const ORDER: [usize; 9] = [0, 1, 2, 3, 4, 5, 6, 8, 9];
+                const ORDER: [usize; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
                 let at = ORDER.iter().position(|p| *p == self.page).unwrap_or(0);
                 let by_key = winui::tab_keys(ui, ORDER.len(), at).map(|i| ORDER[i]);
                 if let Some(p) = tabs(ui, o, self.page).or(by_key) {
@@ -249,8 +239,7 @@ impl OptionsDialog {
                     4 => self.connection(ui, o),
                     5 => self.proxy(ui, o),
                     6 => self.logins(ui, o),
-                    9 => self.regional(ui, o),
-                    8 => self.sounds(ui, o),
+                    7 => self.regional(ui, o),
                     _ => self.regional(ui, o),
                 }
                 let ok = winui::button_light(
@@ -1809,186 +1798,6 @@ impl OptionsDialog {
         );
     }
 
-    fn sounds(&mut self, ui: &mut Ui, o: Pos2) {
-        let p = ui.painter().clone();
-        header(
-            ui,
-            o,
-            Icon::PageSounds,
-            "Sound settings",
-            true,
-            304.0,
-            61.0,
-            406.0,
-        );
-        group(
-            ui,
-            o,
-            25.0,
-            102.0,
-            383.0,
-            299.0,
-            "Select sounds for DWNDO events",
-        );
-        let list_on_screen = r(o, 33.0, 112.0, 366.0, 250.0);
-        list_frame(&p, list_on_screen);
-        let list = winui::rect(list_on_screen);
-        let head_y = list.top() + 1.0;
-        // i18n: column title: the event a sound plays for
-        text(
-            &p,
-            list.left() + 8.0,
-            head_y + 16.0,
-            crate::i18n::t("Event"),
-            LIGHT_TEXT(),
-        );
-        fill(
-            &p,
-            o.x + 224.0,
-            head_y + 1.0,
-            o.x + 224.0,
-            head_y + 23.0,
-            winui::HEADER_LINE(),
-        );
-        text(
-            &p,
-            o.x + 231.0,
-            head_y + 16.0,
-            crate::i18n::t("Sound file"),
-            LIGHT_TEXT(),
-        );
-        // The events: the shared row list under the header (its frame on the list's). Space
-        // ticks one, a double-click or Enter chooses its file, Delete clears it.
-        let body = Rect::from_min_max(
-            pos2(list.left() + 1.0, head_y + 25.0),
-            pos2(list.right() - 1.0, list.bottom() - 1.0),
-        );
-        let grid = winui::GRID();
-        let sounds = &mut self.s.sounds;
-        self.sound_rows.name = crate::i18n::t("Sounds");
-        let ev = winui::row_list(
-            ui,
-            "sounds",
-            winui::rect(body.expand(1.0)),
-            SOUND_EVENTS.len(),
-            17.0,
-            &mut self.sound_rows,
-            |ui, clip, i, row, look| {
-                let top = row.top();
-                fill(clip, row.left(), top + 16.0, row.right(), top + 16.0, grid);
-                fill(clip, o.x + 225.0, top, o.x + 225.0, top + 16.0, grid);
-                let (on, file) = &mut sounds[i];
-                let event = crate::i18n::t(SOUND_EVENTS[i]);
-                look.name = event.to_owned();
-                winui::row_check(
-                    ui,
-                    clip,
-                    pos2(o.x + 39.0, top + 2.0),
-                    on,
-                    event,
-                    ("sound", i),
-                );
-                winui::fit(
-                    ui,
-                    clip,
-                    o.x + 57.0,
-                    top + 12.0,
-                    event,
-                    look.ink,
-                    o.x + 221.0,
-                    ("sound-event", i),
-                );
-                let name = std::path::Path::new(file.as_str())
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                let drawn = winui::fit(
-                    ui,
-                    clip,
-                    o.x + 231.0,
-                    top + 12.0,
-                    &name,
-                    look.ink,
-                    row.right() - 4.0,
-                    ("sound-file", i),
-                );
-                // The whole path on hover (the name alone says little).
-                if !file.is_empty() {
-                    winui::copyable(ui, drawn, ("sound-path", i), file, true);
-                }
-            },
-        );
-        if let Some(i) = ev.space {
-            sounds[i].0 = !sounds[i].0;
-        }
-        if ev.focused {
-            self.sound_rows
-                .type_to(ui, "sounds", SOUND_EVENTS.len(), |i| {
-                    crate::i18n::t(SOUND_EVENTS[i]).to_owned()
-                });
-        }
-        if let Some(i) = ev.delete {
-            sounds[i] = (false, String::new());
-        }
-        let pick_file = ev.double_clicked.or(ev.entered);
-        if pick_file.is_some() {
-            winui::take_key(ui, egui::Key::Enter);
-        }
-        let sel = self.sound_rows.selected;
-        let kind = if sel.is_some() {
-            ButtonKind::Normal
-        } else {
-            ButtonKind::Disabled
-        };
-        // Both as wide as their labels in this language (#192), each around its English centre.
-        let browse_at = winui::button_around(&p, "Browse...", 106.0, 73.0, 21.0, 233.0);
-        let play_at = winui::button_around(
-            &p,
-            "Play",
-            241.0,
-            73.0,
-            browse_at.0 + browse_at.1 + 8.0,
-            404.0,
-        );
-        let browse = winui::button_light(
-            ui,
-            r(o, browse_at.0, 371.0, browse_at.1, 21.0),
-            "Browse...",
-            kind,
-            false,
-        )
-        .clicked();
-        let has_file = sel.is_some_and(|i| !self.s.sounds[i].1.is_empty());
-        let play_kind = if has_file {
-            ButtonKind::Normal
-        } else {
-            ButtonKind::Disabled
-        };
-        let play =
-            // i18n: verb: plays the sound
-            winui::button_light(ui, r(o, play_at.0, 371.0, play_at.1, 21.0), "Play", play_kind, false)
-                .clicked();
-        if let Some(i) = sel {
-            if browse || pick_file == Some(i) {
-                let title = crate::i18n::t(SOUND_EVENTS[i]).to_owned();
-                // i18n: the kind of file the Open dialog lists (sound files)
-                let kind = crate::i18n::t("Sounds").to_owned();
-                winui::start_pick(ui.ctx(), &format!("sound-{i}"), move || {
-                    rfd::FileDialog::new()
-                        .set_title(title)
-                        .add_filter(kind, &["wav"])
-                        .pick_file()
-                });
-            }
-            if let Some(f) = winui::picked(ui.ctx(), &format!("sound-{i}")) {
-                self.s.sounds[i] = (true, f.display().to_string());
-            }
-            if play && has_file {
-                play_sound(&self.s.sounds[i].1);
-            }
-        }
-    }
-
     // ---- entry dialogs --------------------------------------------------------------------
 
     fn sub_dialog(&mut self, ctx: &egui::Context) {
@@ -2335,16 +2144,6 @@ fn system_proxy() -> Option<(String, String)> {
     None
 }
 
-pub fn play_sound(file: &str) {
-    if crate::offscreen() {
-        return;
-    }
-    #[cfg(windows)]
-    crate::win32::play_sound(file);
-    #[cfg(unix)]
-    crate::unix::play_sound(file);
-}
-
 /// A folder as the dialogs show it: the full path, as IDM's Options shows it, ending in the
 /// system's separator (a backslash on Windows).
 fn display_dir(dir: &std::path::Path) -> String {
@@ -2643,15 +2442,13 @@ fn tabs(ui: &mut Ui, o: Pos2, page: usize) -> Option<usize> {
     ];
     // IDM's Dial Up / VPN tab is gone (D-021: no modem support; it did nothing); ours are sized
     // by their labels.
-    const P: [(usize, &str, f32, f32, f32); 4] = [
+    const P: [(usize, &str, f32, f32, f32); 3] = [
         // i18n: tab title
         (5, crate::i18n::mark("Proxy / Socks"), 8.0, 104.0, 20.0),
         // i18n: tab title: user names and passwords for sites
         (6, crate::i18n::mark("Sites Logins"), 104.0, 192.0, 116.0),
-        // i18n: tab title: sound settings
-        (8, crate::i18n::mark("Sounds"), 192.0, 265.0, 206.0),
         // i18n: tab title: how dates and times are written (date order, 12- or 24-hour clock)
-        (9, crate::i18n::mark("Regional"), 265.0, 419.0, 281.0),
+        (7, crate::i18n::mark("Regional"), 192.0, 419.0, 208.0),
     ];
     let p = ui.painter().clone();
     let border = winui::HEADER_LINE();
@@ -2697,7 +2494,7 @@ fn tabs(ui: &mut Ui, o: Pos2, page: usize) -> Option<usize> {
             winui::keep_keys(ui, &resp, true, false, false);
             if resp.has_focus() {
                 // Left / Right (mirrored in RTL), Home / End through the pages in order.
-                const ORDER: [usize; 9] = [0, 1, 2, 3, 4, 5, 6, 8, 9];
+                const ORDER: [usize; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
                 let at = ORDER.iter().position(|p| *p == i).unwrap_or(0) as isize;
                 let fwd = if winui::rtl() { -1 } else { 1 };
                 let to = if winui::take_key(ui, egui::Key::ArrowRight) {

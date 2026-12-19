@@ -64,8 +64,6 @@ pub enum IconKey {
     ExtLarge(String),
     /// A FamFamFam Silk icon (CC BY 2.5, assets/icons/silk/), by name.
     Silk(&'static str),
-    /// The theme icon set's icon for a need (`crate::themeicons`), else this Silk icon.
-    Themed(&'static str, &'static str),
 }
 
 /// The embedded Silk icons (XP-era look, like IDM's tree icons).
@@ -121,13 +119,6 @@ impl ShellIcons {
         match &key {
             IconKey::Silk(name) => {
                 if let Some(src) = silk(name) {
-                    paint_image(ui, painter, src, rc);
-                }
-            }
-            IconKey::Themed(need, name) => {
-                if !crate::themeicons::paint(ui, painter, need, rc, true)
-                    && let Some(src) = silk(name)
-                {
                     paint_image(ui, painter, src, rc);
                 }
             }
@@ -917,19 +908,9 @@ fn menu_size<C>(
     vec2(38.0 + widest + if has_sub { 48.0 } else { 30.0 }, h + 6.0)
 }
 
-/// How a borderless window of ours looks and takes the pointer ([`style_popup`]).
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum PopupLook {
-    /// A menu: never activated (the main window keeps the focus), small rounded corners and
-    /// the menu's border, no open animation.
-    Menu,
-    /// A small floating window (the drop target): activated as any window, rounded corners.
-    Floating,
-}
-
-/// The builder of every borderless window of ours (a menu, the drop target): no title bar, not
-/// resizable, no taskbar button, always on top. On Windows it is created hidden: its first pass
-/// makes it a plain popup ([`style_popup`]) and [`show_popup`] shows it then.
+/// The builder of every borderless menu window of ours: no title bar, not resizable, no
+/// taskbar button, always on top. On Windows it is created hidden: its first pass makes it a
+/// plain popup ([`style_popup`]) and [`show_popup`] shows it then.
 pub fn popup_viewport(title: &str) -> egui::ViewportBuilder {
     egui::ViewportBuilder::default()
         .with_title(title)
@@ -945,27 +926,23 @@ pub fn popup_viewport(title: &str) -> egui::ViewportBuilder {
 /// before anything is drawn in it. On Windows it becomes a plain popup window, its client the
 /// whole window (win32::popup_window): winit's borderless windows keep a caption style, which
 /// on a Windows 11 Insider build (22635) put a black band a title bar tall across the top of
-/// every menu and of the drop target, their picture moved down by as much (#208). Styled in
-/// the window's own pass: its frame changes, and a picture drawn before that was lost with the
-/// old frame (black until something made it draw again). True on the pass that styled it: show
-/// it then ([`show_popup`]). Elsewhere nothing to do (false).
+/// every menu, their picture moved down by as much (#208). Styled in the window's own pass:
+/// its frame changes, and a picture drawn before that was lost with the old frame (black until
+/// something made it draw again). True on the pass that styled it: show it then
+/// ([`show_popup`]). Elsewhere nothing to do (false).
 #[cfg_attr(not(windows), allow(unused_variables))]
-pub fn style_popup(title: &str, look: PopupLook) -> bool {
+pub fn style_popup(title: &str) -> bool {
     #[cfg(windows)]
     {
-        use crate::win32::Popup;
-        let kind = match look {
-            PopupLook::Menu => Popup::Menu {
-                border: u32::from_le_bytes([
-                    POPUP_BORDER().r(),
-                    POPUP_BORDER().g(),
-                    POPUP_BORDER().b(),
-                    0,
-                ]),
-            },
-            PopupLook::Floating => Popup::Floating,
-        };
-        crate::win32::popup_window(title, kind)
+        crate::win32::popup_window(
+            title,
+            u32::from_le_bytes([
+                POPUP_BORDER().r(),
+                POPUP_BORDER().g(),
+                POPUP_BORDER().b(),
+                0,
+            ]),
+        )
     }
     #[cfg(not(windows))]
     false
@@ -1098,7 +1075,7 @@ fn popup_level<C: Clone>(
     let mut styled = false;
     ctx.show_viewport_immediate(vid, builder, |ui, _| {
         // Made a menu window in its own pass, before anything is drawn in it (style_popup).
-        styled = style_popup(&title, PopupLook::Menu);
+        styled = style_popup(&title);
         // What happens in this window, for popup() and keyboard(), which run in the parent's
         // pass: they must not ask egui about a menu window by its id, which creates one when it
         // isn't open (a submenu, mostly): an untitled copy of the main window, opened and closed
@@ -1884,10 +1861,7 @@ pub fn categories(
                 pos2(icon_x + 7.0, top + 7.0),
                 vec2(9.0, 9.0),
             ));
-            // The check badge from the theme's icon set, where it has one.
-            let themed =
-                name == "tick" && crate::themeicons::paint(ui, &tp, "misc-emblem-ok", rc, true);
-            if !themed && let Some(src) = silk(name) {
+            if let Some(src) = silk(name) {
                 paint_image(ui, &tp, src, rc);
             }
         }

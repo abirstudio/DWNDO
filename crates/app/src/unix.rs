@@ -1,5 +1,5 @@
 //! Linux and macOS counterparts of what `win32` does through Windows (macOS's build experimental):
-//! starting with the session, the browsers' host registration, sounds, showing a file in its
+//! starting with the session, the browsers' host registration, showing a file in its
 //! folder. Each runs the system's own tool, so nothing here needs
 //! a library; the exceptions are the desktop's dark mode on Linux (D-Bus through zbus, the
 //! settings daemon's XSETTINGS through x11rb) and the
@@ -374,27 +374,6 @@ fn registration_in(
         Some(p) if !(all_users && ready > 0) => Registration::HelperMissing(p),
         _ if ready > 0 && (all_users || missing == 0) => Registration::Ready,
         _ => Registration::Missing,
-    }
-}
-
-/// Options → Sounds: play a sound file (macOS: afplay; Linux: PulseAudio / PipeWire's paplay,
-/// else ALSA's aplay).
-pub fn play_sound(file: &str) {
-    if cfg!(target_os = "macos") {
-        spawn(Command::new("afplay").arg(file));
-    } else {
-        let file = file.to_owned();
-        std::thread::spawn(move || {
-            let played = Command::new("paplay")
-                .arg(&file)
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-                .is_ok_and(|s| s.success());
-            if !played {
-                spawn(Command::new("aplay").arg("-q").arg(&file));
-            }
-        });
     }
 }
 

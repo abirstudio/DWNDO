@@ -10,7 +10,6 @@ mod crash;
 mod crashui;
 mod derive;
 mod dialogs;
-mod droptarget;
 mod errors;
 mod extension;
 mod fileicons;
@@ -36,16 +35,12 @@ mod regional;
 mod renderer;
 mod scale;
 mod scheduler;
-mod schemes;
 mod scrollbar;
 mod secrets;
 mod selection;
 mod settings;
 mod store;
 mod theme;
-mod themefile;
-mod themeicons;
-mod transfer;
 mod tray;
 #[cfg(unix)]
 mod unix;
@@ -81,7 +76,7 @@ pub fn app_icon() -> std::sync::Arc<egui::IconData> {
 
 /// DWNDO_OFFSCREEN=1, for screenshots and checks (tools/lab/docs-shots.ps1): every window opens
 /// far off the screens, never takes the focus and has no taskbar button, and there is no tray
-/// icon and no sound, so nothing shows while it runs. The windows still draw, and PrintWindow
+/// icon, so nothing shows while it runs. The windows still draw, and PrintWindow
 /// captures them.
 pub fn offscreen() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -367,9 +362,8 @@ fn app() -> eframe::Result {
         tracing::info!("started with the session: hidden");
         viewport = viewport.with_visible(false);
     }
-    // OpenGL or Direct3D (View → Draw with, #89), the other one when it can't start.
+    // OpenGL or the system's graphics API, the other one when it can't start (renderer.rs).
     let plan = renderer::plan(
-        loaded.settings.renderer,
         renderer::overridden(&args).as_deref(),
         renderer::failed_before().is_some(),
     );

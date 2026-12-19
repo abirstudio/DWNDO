@@ -1,18 +1,17 @@
 //! What draws the windows (#89, #206): OpenGL (eframe's glow), or the system's own graphics API
 //! through eframe's wgpu with that one backend only ([`GPU`]): Direct3D 12 on Windows, Vulkan on
-//! Linux (Wayland and X11 windows alike), Metal on macOS. View → Draw with picks one, from the
-//! next start. Windows draws with Direct3D by default (#89); Linux and macOS keep OpenGL by
-//! default until Vulkan and Metal have clean reports from real graphics cards (#206), as
-//! Direct3D had before it became Windows' default.
+//! Linux (Wayland and X11 windows alike), Metal on macOS. Windows draws with Direct3D by default
+//! (#89); Linux and macOS keep OpenGL by default until Vulkan and Metal have clean reports from
+//! real graphics cards (#206), as Direct3D had before it became Windows' default.
 //!
-//! The windows always open: when the chosen way can't start (no driver for it, a virtual
+//! The windows always open: when the first way can't start (no driver for it, a virtual
 //! machine, Remote Desktop), the other is tried, and the reason is logged. A start with the
 //! system's API that ends before its first frame (a crash or a kill inside the driver) is
 //! remembered, and so is one whose first frame doesn't come within [`FIRST_FRAME_WITHIN`] (DWNDO
-//! starts again, with OpenGL): the next starts draw with OpenGL until that API is chosen again,
-//! and View → Draw with says why. A graphics card lost while DWNDO runs (a driver update or reset)
-//! starts DWNDO again; a second loss soon after counts as the API failing. The same code does all
-//! of this on every system: only [`GPU`] and the backend in `gpu::options` differ.
+//! starts again, with OpenGL): the next starts draw with OpenGL while that failure is remembered,
+//! and the log and crash reports say why. A graphics card lost while DWNDO runs (a driver update
+//! or reset) starts DWNDO again; a second loss soon after counts as the API failing. The same code
+//! does all of this on every system: only [`GPU`] and the backend in `gpu::options` differ.
 //!
 //! Testing overrides, in this order: `/renderer <name>` on the command line, then
 //! `DWNDO_RENDERER=<name>`. Names: `opengl` (`gl`); `direct3d` (`d3d`) on Windows, `vulkan` (`vk`)
@@ -25,23 +24,17 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-use serde::{Deserialize, Serialize};
-
-/// A choice of View → Draw with, as saved in the settings.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// A way of drawing the windows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Api {
-    #[serde(rename = "opengl")]
     OpenGl,
-    #[serde(rename = "direct3d")]
     Direct3D,
-    #[serde(rename = "vulkan")]
     Vulkan,
-    #[serde(rename = "metal")]
     Metal,
 }
 
 impl Api {
-    /// Its name in the log and the crash reports (the menu's are translated texts, app.rs).
+    /// Its name in the log and the crash reports.
     pub fn name(self) -> &'static str {
         match self {
             Api::OpenGl => "OpenGL",
@@ -75,21 +68,13 @@ pub const GPU: Option<Api> = if !cfg!(gpu) {
     Some(Api::Vulkan)
 };
 
-/// What draws when the user chose nothing (the settings' `renderer: None`): Direct3D on Windows
-/// (#89), OpenGL elsewhere (#206: Vulkan and Metal are choices until real cards have tried them).
+/// What draws by default: Direct3D on Windows (#89), OpenGL elsewhere (#206: Vulkan and Metal
+/// are choices until real cards have tried them).
 pub const DEFAULT: Api = if cfg!(windows) {
     Api::Direct3D
 } else {
     Api::OpenGl
 };
-
-/// What the setting means here: OpenGL, or this system's API; [`DEFAULT`] when nothing was
-/// chosen, or another system's API was (a settings file brought from another computer).
-pub fn chosen(setting: Option<Api>) -> Api {
-    setting
-        .filter(|&a| a == Api::OpenGl || Some(a) == GPU)
-        .unwrap_or(DEFAULT)
-}
 
 /// How long a watched start with the system's API may take to its first frame before DWNDO starts
 /// again with OpenGL (a driver stuck in its first present, a window that never shows). Generous:
@@ -120,13 +105,6 @@ pub enum Attempt {
 }
 
 impl Attempt {
-    pub fn api(self) -> Api {
-        match self {
-            Attempt::OpenGl => Api::OpenGl,
-            Attempt::Gpu(_) => GPU.unwrap_or(Api::OpenGl),
-        }
-    }
-
     fn name(self) -> &'static str {
         match (self, GPU) {
             (Attempt::OpenGl, _) | (_, None) => "OpenGL",
@@ -176,22 +154,18 @@ pub struct Plan {
 /// default must say why).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Because {
-    /// Chosen in View → Draw with.
-    Chosen,
-    /// Nothing chosen (or another system's API): this system's default.
+    /// This system's default.
     Default,
     /// `/renderer` or `DWNDO_RENDERER`.
     Override,
-    /// The system's API is the choice, but it failed here before: OpenGL until it is chosen
-    /// again.
+    /// The system's API is the default, but it failed here before: OpenGL instead.
     FailedBefore,
 }
 
 impl Because {
-    /// Its words after "Drawing with: …" (`api`: the system's API's name).
+    /// Its words after "Drawing with: " (`api`: the system's API's name).
     fn words(self, api: &str) -> String {
         match self {
-            Because::Chosen => "chosen in View → Draw with".into(),
             Because::Default => "the default here".into(),
             Because::Override => "the testing override (/renderer, DWNDO_RENDERER)".into(),
             Because::FailedBefore => format!(
@@ -206,11 +180,11 @@ impl Because {
     }
 }
 
-/// What to try: the override if any, else the setting (or [`DEFAULT`]) unless the system's API
+/// What to try: the testing override if any, else the default unless the system's API
 /// failed here before; then the other way. A graphics card's API falls back to OpenGL, then to
 /// the API on a software renderer (Remote Desktop, a virtual machine: no card's driver, and
 /// Windows' own OpenGL 1.1 can't draw DWNDO). Only OpenGL where wgpu isn't built.
-pub fn plan(setting: Option<Api>, overridden: Option<&str>, failed_before: bool) -> Plan {
+pub fn plan(overridden: Option<&str>, failed_before: bool) -> Plan {
     let forced = overridden.and_then(|o| {
         let a = parse(o);
         if a.is_none() {
@@ -222,7 +196,7 @@ pub fn plan(setting: Option<Api>, overridden: Option<&str>, failed_before: bool)
         }
         a
     });
-    let wants_gpu = Some(chosen(setting)) == GPU;
+    let wants_gpu = Some(DEFAULT) == GPU;
     let (first, because) = match forced {
         Some(a) => (a, Because::Override),
         None if wants_gpu && failed_before => (Attempt::OpenGl, Because::FailedBefore),
@@ -232,12 +206,7 @@ pub fn plan(setting: Option<Api>, overridden: Option<&str>, failed_before: bool)
             } else {
                 Attempt::OpenGl
             },
-            // Only this system's own choices count as chosen (chosen()).
-            if setting.is_some_and(|s| s == chosen(setting)) {
-                Because::Chosen
-            } else {
-                Because::Default
-            },
+            Because::Default,
         ),
     };
     let then: &[Attempt] = match first {
@@ -257,6 +226,7 @@ pub fn plan(setting: Option<Api>, overridden: Option<&str>, failed_before: bool)
         because,
     }
 }
+
 
 /// The testing override: `/renderer <name>` (or `--renderer`) among the arguments, else
 /// `DWNDO_RENDERER`.
@@ -278,7 +248,7 @@ const STARTING: &str = "starting";
 /// Why the system's API couldn't draw here; while it is there, OpenGL draws.
 const FAILED: &str = "failed.txt";
 
-/// Why the system's API couldn't draw here, for View → Draw with's note.
+/// Why the system's API couldn't draw here, for the log and crash reports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Why {
     /// No adapter for it (no driver; only a software renderer when a card was wanted), or no
@@ -325,24 +295,8 @@ impl Why {
     }
 }
 
-/// The system's API failed here (before this start, or in it) and wasn't chosen again since:
-/// why.
-static GPU_FAILED: Mutex<Option<Why>> = Mutex::new(None);
-
 /// The details of that failure, as its file has them (for the crash reports).
 static FAILED_DETAILS: Mutex<Option<String>> = Mutex::new(None);
-
-fn set_failed(why: Option<Why>) {
-    if let Ok(mut f) = GPU_FAILED.lock() {
-        *f = why;
-    }
-}
-
-/// For View → Draw with's note: why the system's API doesn't draw here, if it failed.
-#[cfg(gpu)]
-pub fn gpu_failed() -> Option<Why> {
-    GPU_FAILED.lock().ok().and_then(|f| *f)
-}
 
 /// The system's API's file `name` in the data folder (`direct3d-failed.txt`,
 /// `vulkan-starting`…). None where there is no such API.
@@ -365,7 +319,6 @@ pub fn failed_before() -> Option<String> {
     let text = std::fs::read_to_string(&failed).ok()?;
     let (why, details) = Why::read(&text);
     tracing::info!("{api} failed here before ({why:?}: {details})");
-    set_failed(Some(why));
     if let Ok(mut d) = FAILED_DETAILS.lock() {
         *d = Some(details.to_owned());
     }
@@ -385,17 +338,6 @@ pub fn suspect() -> bool {
 fn remember_failure(why: Why, details: &str) {
     if let Some(f) = file(FAILED) {
         let _ = std::fs::write(f, format!("{}\n{details}", why.key()));
-    }
-}
-
-/// The system's API chosen again (View → Draw with): its next start is tried.
-#[cfg(gpu)]
-pub fn forget_failure() {
-    set_failed(None);
-    for name in [FAILED, STARTING] {
-        if let Some(f) = file(name) {
-            let _ = std::fs::remove_file(f);
-        }
     }
 }
 
@@ -537,14 +479,6 @@ fn since_start() -> u128 {
     START.get().map_or(0, |s| s.elapsed().as_millis())
 }
 
-/// What draws now (set once the window started), for View → Draw with.
-static ACTIVE: OnceLock<Api> = OnceLock::new();
-
-#[cfg(gpu)]
-pub fn active() -> Option<Api> {
-    ACTIVE.get().copied()
-}
-
 /// Why a start with the system's API failed, from eframe's error: no adapter or surface for it
 /// (no driver, `VK_ICD_FILENAMES` pointing at nothing, only a software renderer when a card was
 /// wanted), or something else.
@@ -625,7 +559,6 @@ pub fn run<A: eframe::App + 'static>(
         tracing::warn!("{why}");
         if attempt != Attempt::OpenGl {
             let reason = why_failed(e);
-            set_failed(Some(reason));
             if n == 0 && plan.watched {
                 remember_failure(reason, &format!("{e}"));
                 if let Some(f) = file(STARTING) {
@@ -697,7 +630,6 @@ fn started(cc: &eframe::CreationContext<'_>, attempt: Attempt, why: String) {
     if let Some(rs) = &cc.wgpu_render_state {
         gpu::watch_device(&rs.device);
     }
-    let _ = ACTIVE.set(attempt.api());
 }
 
 /// `/show renderer-lost` (off-screen test copies): the system's API's device lost on purpose
@@ -989,70 +921,49 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_setting_or_an_override_then_the_other_way() {
+    fn the_default_or_an_override_then_the_other_way() {
         let gpu = Attempt::Gpu(Adapters::Hardware);
         let any = Attempt::Gpu(Adapters::Any);
         let soft = Attempt::Gpu(Adapters::Software);
         let Some(api) = GPU else {
             // No wgpu here: OpenGL whatever was asked.
-            for p in [
-                plan(None, None, false),
-                plan(Some(Api::Vulkan), None, false),
-                plan(None, Some("gpu"), false),
-            ] {
+            for p in [plan(None, false), plan(Some("gpu"), false)] {
                 assert_eq!(p.attempts, [Attempt::OpenGl]);
                 assert!(!p.watched);
             }
             return;
         };
-        // The system's API chosen: it, watched; OpenGL behind it, then a software renderer.
-        let p = plan(Some(api), None, false);
-        assert_eq!(p.attempts, [gpu, Attempt::OpenGl, soft]);
-        assert!(p.watched);
-        // ... unless it failed here before.
-        let p = plan(Some(api), None, true);
-        assert_eq!(p.attempts, [Attempt::OpenGl, any]);
-        assert!(!p.watched);
-        // Nothing chosen: Direct3D on Windows (#89), OpenGL on Linux and macOS (#206).
-        let p = plan(None, None, false);
+        // The default: Direct3D on Windows (#89), OpenGL on Linux and macOS (#206).
+        let p = plan(None, false);
         if cfg!(windows) {
             assert_eq!(p.attempts, [gpu, Attempt::OpenGl, soft]);
             assert!(p.watched);
-            assert_eq!(plan(None, None, true).attempts, [Attempt::OpenGl, any]);
+            assert_eq!(plan(None, true).attempts, [Attempt::OpenGl, any]);
+            assert!(!plan(None, true).watched);
         } else {
             assert_eq!(p.attempts, [Attempt::OpenGl, any]);
             assert!(!p.watched);
-        }
-        // OpenGL chosen: kept, the system's API only if OpenGL can't start.
-        let p = plan(Some(Api::OpenGl), None, false);
-        assert_eq!(p.attempts, [Attempt::OpenGl, any]);
-        assert!(!p.watched);
-        // Another system's API chosen (a settings file from another computer): the default.
-        for other in [Api::Direct3D, Api::Vulkan, Api::Metal]
-            .into_iter()
-            .filter(|&a| a != api)
-        {
-            assert_eq!(plan(Some(other), None, false), plan(None, None, false));
-            assert_eq!(chosen(Some(other)), DEFAULT);
+            assert_eq!(plan(None, true).attempts, [Attempt::OpenGl, any]);
         }
         // Overrides win, failure or not, and aren't watched: by the API's own name or `gpu`.
         for name in [api.key(), "gpu", "GPU"] {
-            let p = plan(Some(Api::OpenGl), Some(name), true);
+            let p = plan(Some(name), true);
             assert_eq!(p.attempts, [gpu, Attempt::OpenGl]);
             assert!(!p.watched);
+            assert_eq!(p.because, Because::Override);
         }
-        let p = plan(Some(api), Some("gl"), false);
+        let p = plan(Some("gl"), false);
         assert_eq!(p.attempts, [Attempt::OpenGl, any]);
-        let p = plan(None, Some("software"), false);
+        let p = plan(Some("software"), false);
         assert_eq!(p.attempts, [soft, Attempt::OpenGl]);
         // An unknown name, or another system's API, is ignored.
-        let default = plan(None, None, false).attempts[0];
-        assert_eq!(plan(None, Some("glide"), false).attempts[0], default);
+        let default = plan(None, false).attempts[0];
+        assert_eq!(plan(Some("glide"), false).attempts[0], default);
         for other in ["direct3d", "vulkan", "metal"]
             .into_iter()
             .filter(|&n| n != api.key())
         {
-            assert_eq!(plan(None, Some(other), false).attempts[0], default);
+            assert_eq!(plan(Some(other), false).attempts[0], default);
         }
         // Each system's own names.
         let names: &[(&str, Attempt)] = match api {
@@ -1061,12 +972,12 @@ mod tests {
             _ => &[("metal", gpu)],
         };
         for &(name, want) in names {
-            assert_eq!(plan(None, Some(name), false).attempts[0], want, "{name}");
+            assert_eq!(plan(Some(name), false).attempts[0], want, "{name}");
         }
     }
 
     /// Windows' plans are what they were before Vulkan and Metal (#206): the same attempts for
-    /// every setting, failure and override.
+    /// default, failure and override.
     #[cfg(windows)]
     #[test]
     fn windows_plans_unchanged() {
@@ -1074,17 +985,11 @@ mod tests {
         let any = Attempt::Gpu(Adapters::Any);
         let warp = Attempt::Gpu(Adapters::Software);
         let gl = Attempt::OpenGl;
-        for setting in [None, Some(Api::Direct3D)] {
-            assert_eq!(plan(setting, None, false).attempts, [d3d, gl, warp]);
-            assert_eq!(plan(setting, None, true).attempts, [gl, any]);
-        }
-        assert_eq!(plan(Some(Api::OpenGl), None, false).attempts, [gl, any]);
-        assert_eq!(
-            plan(Some(Api::OpenGl), Some("D3D"), true).attempts,
-            [d3d, gl]
-        );
-        assert_eq!(plan(None, Some("warp"), false).attempts, [warp, gl]);
-        assert_eq!(plan(None, Some("vulkan"), false).attempts[0], d3d);
+        assert_eq!(plan(None, false).attempts, [d3d, gl, warp]);
+        assert_eq!(plan(None, true).attempts, [gl, any]);
+        assert_eq!(plan(Some("D3D"), true).attempts, [d3d, gl]);
+        assert_eq!(plan(Some("warp"), false).attempts, [warp, gl]);
+        assert_eq!(plan(Some("vulkan"), false).attempts[0], d3d);
         // Its files keep their names.
         if let Some(f) = file(FAILED) {
             assert!(f.ends_with("direct3d-failed.txt"));
@@ -1103,20 +1008,6 @@ mod tests {
             overridden(&a("--renderer warp /n")).as_deref(),
             Some("warp")
         );
-    }
-
-    #[test]
-    fn settings_names() {
-        for (api, name) in [
-            (Api::OpenGl, "opengl"),
-            (Api::Direct3D, "direct3d"),
-            (Api::Vulkan, "vulkan"),
-            (Api::Metal, "metal"),
-        ] {
-            let json = format!("\"{name}\"");
-            assert_eq!(serde_json::to_string(&api).unwrap(), json);
-            assert_eq!(serde_json::from_str::<Api>(&json).unwrap(), api);
-        }
     }
 
     #[test]
@@ -1188,35 +1079,20 @@ mod tests {
     /// Why the first way is tried, for the log and the crash reports (#280).
     #[test]
     fn a_plan_says_why() {
+        assert_eq!(plan(None, false).because, Because::Default);
+        assert_eq!(plan(Some("opengl"), false).because, Because::Override);
         let Some(api) = GPU else {
-            assert_eq!(
-                plan(Some(Api::OpenGl), None, false).because,
-                Because::Chosen
-            );
+            assert_eq!(plan(None, true).because, Because::Default);
             return;
         };
-        assert_eq!(plan(None, None, false).because, Because::Default);
-        assert_eq!(plan(Some(api), None, false).because, Because::Chosen);
-        assert_eq!(
-            plan(Some(Api::OpenGl), None, false).because,
-            Because::Chosen
-        );
-        assert_eq!(plan(Some(Api::OpenGl), None, true).because, Because::Chosen);
-        assert_eq!(plan(Some(api), None, true).because, Because::FailedBefore);
-        assert_eq!(
-            plan(Some(api), Some("opengl"), true).because,
-            Because::Override
-        );
-        // The default fails like a choice where the default is the system's API (Windows).
-        let failed_default = plan(None, None, true).because;
         if DEFAULT == api {
-            assert_eq!(failed_default, Because::FailedBefore);
+            assert_eq!(plan(None, true).because, Because::FailedBefore);
         } else {
-            assert_eq!(failed_default, Because::Default);
+            assert_eq!(plan(None, true).because, Because::Default);
         }
         assert_eq!(
-            Because::Chosen.words("Direct3D 12"),
-            "chosen in View → Draw with"
+            Because::Default.words("Direct3D 12"),
+            "the default here"
         );
         assert!(
             Because::FailedBefore

@@ -4,7 +4,7 @@
 use mdm_ipc::capture::host_matches;
 use serde::{Deserialize, Serialize};
 
-/// Current settings schema. 2: v2 slim core (removed features drop out, theme/motion keys added).
+/// Current settings schema. 2: v2 slim core (removed features drop out).
 pub const SCHEMA: u32 = 2;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,12 +54,6 @@ pub struct Settings {
     /// View → Always dark (#60): dark whatever the system says (a desktop that reports no
     /// preference, or a dark DWNDO on a light desktop).
     pub always_dark: bool,
-    /// The look (#45): a built-in theme's id ("classic", the default) or a theme file's name in
-    /// the data folder's `themes` folder (crate::themefile).
-    pub theme: String,
-    /// View → Draw with (#89): OpenGL or Direct3D (Windows only), used from the next start.
-    /// None: DWNDO's default (`renderer::DEFAULT`), which may change.
-    pub renderer: Option<crate::renderer::Api>,
     /// View → Interface size (#262), percent: 100, 125, 150, 175 or 200 (crate::scale). Every
     /// window drawn that much larger than the display's own scale makes it.
     pub interface_size: u16,
@@ -170,8 +164,6 @@ pub struct Settings {
     /// Windows account (`sealed_logins`).
     #[serde(with = "sealed_logins")]
     pub site_logins: Vec<(String, String, String)>,
-    /// Sounds: download complete, download failed, queue started, queue stopped/finished.
-    pub sounds: [(bool, String); 4],
     /// The local automation API (beyond IDM): status queries over the command channel. Off by
     /// default; `dwndo-cli api on` turns it on.
     pub automation_api: bool,
@@ -185,9 +177,6 @@ pub struct Settings {
     /// The built-in categories the user renamed, gave other file types or deleted (#93); the
     /// others are as shipped. Their folders stay in `category_dirs`.
     pub builtin_categories: Vec<crate::model::BuiltinEdit>,
-    /// Tasks → Show drop target: shown, and where (screen, logical points).
-    pub drop_target: bool,
-    pub drop_target_pos: Option<(i32, i32)>,
 }
 
 /// Options → File types defaults (IDM 6.42), shared with the browser host (mdm_ipc::capture).
@@ -245,8 +234,6 @@ impl Default for Settings {
             view: None,
             dark_mode_support: true,
             always_dark: true,
-            theme: "dwndo".into(),
-            renderer: None,
             interface_size: 100,
             limits_on: false,
             limits_mb: 200,
@@ -302,14 +289,11 @@ impl Default for Settings {
             net_adapter: String::new(),
             ftp_passive: true,
             site_logins: Vec::new(),
-            sounds: Default::default(),
             automation_api: false,
             update_check: true,
             update_checked: 0,
             custom_categories: Vec::new(),
             builtin_categories: Vec::new(),
-            drop_target: false,
-            drop_target_pos: None,
         }
     }
 }

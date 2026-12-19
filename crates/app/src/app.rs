@@ -69,14 +69,6 @@ enum Cmd {
     /// Start / stop a queue (index into `App::queues`).
     StartQueue(usize),
     StopQueue(usize),
-    /// Queue right-click → Edit queue (its files) / Schedule; Delete; Create new queue.
-    /// Tasks → Show drop target (shown / hidden); the drop target's Show main window.
-    ToggleDropTarget,
-    ShowMain,
-    /// Tasks → Export (D-021): IDM's export file (.ef2) or a text file.
-    Export {
-        ef2: bool,
-    },
     /// Download again from the start (File menu, right-click), after asking.
     Redownload,
     /// Move the file or rename it (right-click, Ctrl+M).
@@ -101,16 +93,6 @@ enum Cmd {
     ToggleDarkMode,
     /// View → Always dark (#60).
     ToggleAlwaysDark,
-    /// View → Theme → a theme (#45): a built-in's id or a theme file's name.
-    Theme(&'static str),
-    /// View → Theme → Open themes folder.
-    OpenThemesFolder,
-    /// View → Theme → Add a theme file: a theme or a Base16 or pywal colour scheme, copied
-    /// into the themes folder and picked.
-    AddThemeFile,
-    /// View → Draw with → OpenGL / Direct3D, Vulkan or Metal (#89, #206), from the next start.
-    #[cfg(gpu)]
-    DrawWith(crate::renderer::Api),
     /// View → Interface size → a size in percent (#262).
     InterfaceSize(u16),
     /// View → Language: a catalog's code, or follow Windows (`None`).
@@ -283,8 +265,6 @@ enum Popup {
     Item(Option<u64>),
     /// The Start Queue (true) / Stop Queue drop-down arrows.
     QueueDrop(bool),
-    /// Right-click on the drop target.
-    DropTarget,
     /// Categories right-click: the node's view (None: the "Queues" root).
     Node(Option<View>),
 }
@@ -418,10 +398,8 @@ pub struct App {
     /// start (`None`: the download and its data go), or its file was given another place
     /// (`Some((dest, start))`: the data so far goes, it starts over there when `start`).
     after_stop: Vec<(u64, Option<(PathBuf, bool)>)>,
-    /// Tasks → Show drop target: the floating box links are dragged onto.
-    drop_target: Option<crate::droptarget::DropTarget>,
     /// Links and files dropped on the main window.
-    drops: crate::droptarget::Drops,
+    drops: Drops,
     /// The queue selection panel after Download Later / a batch: the downloads waiting for it.
     queue_pick: Option<(Vec<u64>, dialogs::QueuePick)>,
     /// When `follow_assistive_technology` last asked (#131).
@@ -515,11 +493,6 @@ pub struct App {
     zoom: f32,
     /// The main window was brought inside the screen after the start (scale::fit_window).
     fitted: bool,
-    /// View → Theme's choices (#45), and when the themes folder last changed (read again then).
-    theme_list: Vec<crate::themefile::Entry>,
-    themes_changed: Option<std::time::SystemTime>,
-    /// pywal's colours were there at the last check (View → Theme → pywal listed then).
-    pywal_there: bool,
     /// When `logic`'s every-2-seconds work last ran (crash state, torrents, #174).
     ticked: Option<Instant>,
     /// The main window's caption matches the mode.
@@ -718,19 +691,18 @@ fn sort_key(it: &Item, col: usize, queued: bool) -> (f64, String) {
 }
 
 /// Silk icons standing in for IDM's XP-era category icons.
-/// A theme's icon set may replace them (`crate::themeicons`).
 fn category_icon(c: Category) -> IconKey {
-    let (need, silk) = match c {
-        Category::Compressed => ("cat-compressed", "page_white_zip"),
-        Category::Documents => ("cat-documents", "page_white"),
-        Category::Music => ("cat-music", "music"),
-        Category::Programs => ("cat-programs", "application_xp"),
-        Category::Video => ("cat-video", "film"),
-        Category::General => ("cat-documents", "page_white"),
-        Category::Torrents => ("cat-torrents", "folder_link"),
-        Category::Custom(_) => ("cat-folder", "folder"),
+    let silk = match c {
+        Category::Compressed => "page_white_zip",
+        Category::Documents => "page_white",
+        Category::Music => "music",
+        Category::Programs => "application_xp",
+        Category::Video => "film",
+        Category::General => "page_white",
+        Category::Torrents => "folder_link",
+        Category::Custom(_) => "folder",
     };
-    IconKey::Themed(need, silk)
+    IconKey::Silk(silk)
 }
 
 impl App {
@@ -758,7 +730,7 @@ impl App {
         start: crate::Start,
     ) -> Self {
         // The look (#45): the chosen theme before anything is drawn.
-        crate::theme::select(&crate::theme::startup_id(&loaded.settings.theme), ctx);
+        crate::theme::select(&crate::theme::startup_id(), ctx);
         crate::theme::apply(ctx);
         // The zoom main.rs started at (View → Interface size, #262).
         let zoom = crate::scale::startup(loaded.settings.interface_size);
@@ -902,7 +874,6 @@ impl App {
             category_for_file_info: false,
             assistive_checked: None,
             queue_pick: None,
-            drop_target: None,
             drops: Default::default(),
             after_stop: Vec::new(),
             confirm_category_delete: None,
@@ -953,9 +924,6 @@ impl App {
             theme_checked: None,
             zoom,
             fitted: false,
-            theme_list: crate::themefile::list(),
-            themes_changed: crate::themefile::changed(),
-            pywal_there: crate::themefile::pywal_file().is_some_and(|p| p.is_file()),
             ticked: None,
             caption_set: false,
             // The system's title bar is the frame's own: nothing to apply for it.
@@ -1534,13 +1502,6 @@ impl App {
             }
             // The main window into the tray, as closing it does (tests and #72's measurements).
             "tray" => self.hide_to_tray(ctx),
-            // Off-screen test copies: the drop target's menu, as a right-click on it opens it
-            // (#208's checks; a posted click has no pointer position by the time it is seen).
-            "drop-target-menu" if crate::offscreen() => {
-                if let Some(at) = self.drop_target.as_ref().map(|d| d.center()) {
-                    self.drop_target_menu(at, ctx);
-                }
-            }
             // The main window minimized, not to the tray (tests of #162).
             "minimized" => ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true)),
             // Off-screen test copies: the interface zoomed (`zoom:1.5`) while running, as a
@@ -1622,28 +1583,15 @@ impl App {
                     p.show_tab(tab);
                 }
             }
-            // View → Theme → Add a theme file, as its dialog answers (#45):
-            // `theme-add:<path>` (tests of a scheme's import without the system's dialog).
-            "theme-add" => {
-                self.add_theme_file(std::path::Path::new(tab), ctx);
-            }
-            // View → Theme → a theme, as the menu picks it (#45): `theme:native` (tests of the
-            // live switch without a click).
-            "theme" => {
-                let id = crate::chrome::label(tab);
-                self.run(Cmd::Theme(id), None, ctx);
-            }
-            // A menu of the menu bar open (menu:0 is Tasks), for screenshots; menu:3:draw opens
-            // View with its Draw with submenu (#89).
+            // A menu of the menu bar open (menu:0 is Tasks), for screenshots; menu:3:size opens
+            // View with its Interface size submenu (#262).
             "menu" => {
                 self.popup = None;
                 let (index, sub) = tab.split_once(':').unwrap_or((tab, ""));
                 let index = index.parse().unwrap_or(0);
                 self.open_menu = Some(index);
-                // menu:3:theme opens View → Theme (#45), menu:3:size View → Interface size (#262).
+                // menu:3:size opens View → Interface size (#262).
                 let wanted = match sub {
-                    "draw" => "Draw with",
-                    "theme" => "Theme",
                     "size" => "&Interface size",
                     _ => "",
                 };
@@ -1678,8 +1626,7 @@ impl App {
                     "connection" => 4,
                     "proxy" => 5,
                     "logins" => 6,
-                    "sounds" => 8,
-                    "regional" => 9,
+                    "regional" => 7,
                     _ => 0,
                 };
                 self.run(Cmd::Options, None, ctx);
@@ -2879,16 +2826,6 @@ impl App {
         self.dirty = true;
     }
 
-    /// Options → Sounds: play the sound for event `i` (complete, failed, queue started,
-    /// queue stopped/finished) when it is on.
-    fn sound(&self, i: usize) {
-        if let Some((true, file)) = self.settings.sounds.get(i)
-            && !file.is_empty()
-        {
-            crate::options::play_sound(file);
-        }
-    }
-
     /// Apply what the Scheduler asks for.
     fn scheduler_action(&mut self, a: crate::scheduler::Action) {
         use crate::scheduler::Action;
@@ -2942,9 +2879,6 @@ impl App {
     }
 
     fn start_queue(&mut self, q: usize) {
-        if !self.queues[q].running {
-            self.sound(2);
-        }
         self.queues[q].running = true;
         for id in &self.queues[q].items {
             self.stopped_by_hand.remove(id);
@@ -3091,7 +3025,6 @@ impl App {
 
     /// A queue ran out of work: its "when done" actions (Scheduler).
     fn queue_done(&mut self, q: usize) {
-        self.sound(3);
         let sch = self.queues[q].schedule.clone();
         if let Some(path) = &sch.open_when_done {
             crate::launch::open(path);
@@ -3249,58 +3182,8 @@ impl App {
                 self.theme_checked = None;
                 self.dirty = true;
             }
-            Cmd::Theme(id) => {
-                self.settings.theme = id.to_owned();
-                crate::theme::select(id, ctx);
-                // Live: egui's own visuals, the glyph rendering and the captions follow at once;
-                // every painter reads the new theme from its next frame.
-                crate::theme::apply_theme(ctx);
-                crate::theme::apply_mode(ctx);
-                self.caption_set = false;
-                self.theme_checked = None;
-                self.dirty = true;
-                ctx.request_repaint();
-            }
-            Cmd::OpenThemesFolder => {
-                if let Some(dir) = crate::themefile::dir() {
-                    let _ = std::fs::create_dir_all(&dir);
-                    crate::launch::open(dir);
-                }
-            }
-            Cmd::AddThemeFile => {
-                // i18n: title of the file dialog of View → Theme → Add a theme file
-                let title = crate::i18n::t("Add a theme file").to_owned();
-                // i18n: the kind of file View → Theme → Add a theme file lists: DWNDO's themes (TOML, JSON), Base16 schemes (YAML) and pywal's colors.json
-                let kinds = crate::i18n::t("Themes and colour schemes").to_owned();
-                let all = crate::i18n::t("All files").to_owned();
-                // Where pywal writes its colours, when it has: the first place to look.
-                let start = crate::themefile::pywal_file()
-                    .filter(|p| p.is_file())
-                    .and_then(|p| p.parent().map(std::path::Path::to_path_buf));
-                winui::start_pick(&self.ui_ctx, "app-theme-file", move || {
-                    let dialog = rfd::FileDialog::new().set_title(title);
-                    let dialog = match start {
-                        Some(dir) => dialog.set_directory(dir),
-                        None => dialog,
-                    };
-                    dialog
-                        .add_filter(kinds, &["toml", "json", "yaml", "yml"])
-                        .add_filter(all, &["*"])
-                        .pick_file()
-                });
-            }
             // Every window at once (the frames after this one); saved by `follow_zoom`.
             Cmd::InterfaceSize(percent) => crate::scale::set(ctx, percent),
-            #[cfg(gpu)]
-            Cmd::DrawWith(api) => {
-                // Chosen again after it failed here: its next start is tried.
-                if Some(api) == crate::renderer::GPU {
-                    crate::renderer::forget_failure();
-                }
-                tracing::info!("draw with {api:?} from the next start");
-                self.settings.renderer = Some(api);
-                self.dirty = true;
-            }
             Cmd::Open => {
                 if let Some(id) = target {
                     self.open_item(id);
@@ -3437,12 +3320,6 @@ impl App {
                 self.confirm_category_delete = Some(dialogs::DeleteCategory::new(c));
             }
             Cmd::DeleteCategory(_) => {}
-            Cmd::ToggleDropTarget => {
-                self.settings.drop_target = !self.settings.drop_target;
-                self.dirty = true;
-            }
-            Cmd::ShowMain => self.show_window(ctx),
-            Cmd::Export { ef2 } => self.export(ef2),
             Cmd::Redownload => {
                 if let Some(id) = target
                     && self.can_redownload(id)
@@ -3517,12 +3394,6 @@ impl App {
         }
         let now = Instant::now();
         self.check_limits(now);
-        if !finished.is_empty() {
-            self.sound(0);
-        }
-        if !failed.is_empty() {
-            self.sound(1);
-        }
         for id in failed {
             let e = self.failures.entry(id).or_insert((now, 0));
             *e = (now, e.1 + 1);
@@ -3652,28 +3523,6 @@ impl App {
                     Cmd::Batch(true),
                     true,
                     false,
-                ),
-                Sep,
-                I(
-                    "Show &drop target",
-                    Cmd::ToggleDropTarget,
-                    true,
-                    self.settings.drop_target,
-                ),
-                Sep,
-                // i18n: verb: save the download list to a file
-                Sub(
-                    "E&xport",
-                    !self.items.is_empty(),
-                    vec![
-                        I(
-                            "To &IDM export file...",
-                            Cmd::Export { ef2: true },
-                            true,
-                            false,
-                        ),
-                        I("To &text file...", Cmd::Export { ef2: false }, true, false),
-                    ],
                 ),
                 Sep,
                 I("&Exit", Cmd::Exit, true, false),
@@ -3806,75 +3655,14 @@ impl App {
                 I("Support &DWNDO", Cmd::Support, true, false),
             ],
         };
-        // View → Theme (DWNDO's, #45), after Always dark; then Draw with (#89, #206), where wgpu is
-        // built (Windows, Linux, macOS: renderer.rs).
+        // View → Interface size (#262), after Always dark.
         if let Some(at) = menu
             .iter()
             .position(|e| matches!(e, I(_, Cmd::ToggleAlwaysDark, ..)))
         {
-            menu.insert(at + 1, self.theme_menu());
-            menu.insert(at + 2, self.interface_size_menu());
-            #[cfg(gpu)]
-            menu.insert(at + 3, self.draw_with_menu());
+            menu.insert(at + 1, self.interface_size_menu());
         }
         menu
-    }
-
-    /// View → Theme (#45): the built-in themes, the theme files in the themes folder, and a way
-    /// to that folder. Picked, a theme applies at once.
-    fn theme_menu(&self) -> MenuEntry<Cmd> {
-        use MenuEntry::{Item as I, Radio, Sep, Sub};
-        let chosen = self.settings.theme.as_str();
-        let mut items = Vec::new();
-        let mut files = false;
-        let on = |id: &str| chosen == id;
-        // i18n: View → Theme: DWNDO's own look, the default (IDM's layout, Windows 11's controls)
-        items.push(Radio("Classic", Cmd::Theme("classic"), true, on("classic")));
-        // i18n: View → Theme: the system's own colours (its accent colour, its high contrast)
-        items.push(Radio("Native", Cmd::Theme("native"), true, on("native")));
-        // i18n: View → Theme: black and white with strong edges, for low vision
-        items.push(Radio(
-            "High contrast",
-            Cmd::Theme("high-contrast"),
-            true,
-            on("high-contrast"),
-        ));
-        items.push(Sep);
-        // i18n: View → Theme: a style theme's name (Windows 8's flat look); keep "Metro" unless your language writes it otherwise
-        items.push(Radio("Metro", Cmd::Theme("metro"), true, on("metro")));
-        // i18n: View → Theme: a style theme's name (GNOME's look, the Linux desktop), a name: keep "Adwaita" as written
-        items.push(Radio("Adwaita", Cmd::Theme("adwaita"), true, on("adwaita")));
-        // i18n: View → Theme: a style theme's name (KDE Plasma's look, the Linux desktop), a name: keep "Breeze" as written
-        items.push(Radio("Breeze", Cmd::Theme("breeze"), true, on("breeze")));
-        // i18n: View → Theme: a style theme's name (Windows XP's look), a name: keep "Luna" as written
-        items.push(Radio("Luna", Cmd::Theme("luna"), true, on("luna")));
-        // i18n: View → Theme: a style theme's name (Windows 7's glassy look), a name: keep "Aero" as written
-        items.push(Radio("Aero", Cmd::Theme("aero"), true, on("aero")));
-        // i18n: View → Theme: a style theme's name (Mac OS X's look), a name: keep "Aqua" as written
-        items.push(Radio("Aqua", Cmd::Theme("aqua"), true, on("aqua")));
-        let wal = crate::themefile::PYWAL;
-        for e in self.theme_list.iter().filter(|e| e.path.is_some()) {
-            if !files {
-                items.push(Sep);
-                files = true;
-            }
-            // pywal's colours, where `wal` writes them, followed as it writes them again.
-            if e.id == wal && e.name == wal {
-                // i18n: View → Theme: the colours of pywal (a program making colour schemes from the wallpaper), followed as they change; a name: keep "pywal" as written
-                items.push(Radio("pywal", Cmd::Theme(wal), true, chosen == wal));
-                continue;
-            }
-            // A file's theme by its own name, untranslated.
-            let (id, name) = (crate::chrome::label(&e.id), crate::chrome::label(&e.name));
-            items.push(Radio(name, Cmd::Theme(id), true, e.id == chosen));
-        }
-        items.push(Sep);
-        // i18n: View → Theme: picks a theme file or a Base16 or pywal colour scheme, copies it into the themes folder and uses it
-        items.push(I("Add a theme file…", Cmd::AddThemeFile, true, false));
-        // i18n: View → Theme: opens the folder where theme files go (TOML or JSON)
-        items.push(I("Open themes folder", Cmd::OpenThemesFolder, true, false));
-        // i18n: View menu: submenu choosing DWNDO's look (colours, sizes, icons): Classic, Native…
-        Sub("Theme", true, items)
     }
 
     /// View → Interface size (#262): every window larger, as a browser zooms (Ctrl + / Ctrl − /
@@ -3891,79 +3679,6 @@ impl App {
             .collect();
         // i18n: View menu: submenu choosing how large DWNDO draws its windows and text (100 % to 200 %), as a browser's zoom
         MenuEntry::Sub("&Interface size", true, items)
-    }
-
-    /// View → Draw with (#89, #206): OpenGL or the system's own graphics API (Direct3D on
-    /// Windows, Vulkan on Linux, Metal on macOS), used from the next start. Greyed lines say when
-    /// what draws now isn't the choice: the system's API failed here (and why), or the choice
-    /// waits for the next start.
-    #[cfg(gpu)]
-    fn draw_with_menu(&self) -> MenuEntry<Cmd> {
-        use crate::renderer::{self, Api, Why};
-        use MenuEntry::{Item as I, Radio, Sep, Sub};
-        let off = |label| I(label, Cmd::None, false, false);
-        let chosen = renderer::chosen(self.settings.renderer);
-        let gpu = renderer::GPU.unwrap_or(Api::OpenGl);
-        let on = chosen == gpu;
-        let draw = Cmd::DrawWith(gpu);
-        // Its choice, and the note when it failed here.
-        let (choice, failed_note) = match gpu {
-            Api::Direct3D => (
-                // i18n: View → Draw with: a graphics system's name (Microsoft's), usually kept as is
-                Radio("Direct3D", draw, true, on),
-                // i18n: View → Draw with: a greyed note; Direct3D failed on this computer, so OpenGL draws the windows
-                off("Direct3D didn't start here: OpenGL draws"),
-            ),
-            Api::Vulkan => (
-                // i18n: View → Draw with: a graphics system's name (Khronos', used on Linux), usually kept as is
-                Radio("Vulkan", draw, true, on),
-                // i18n: View → Draw with: a greyed note; Vulkan failed on this computer, so OpenGL draws the windows
-                off("Vulkan didn't start here: OpenGL draws"),
-            ),
-            _ => (
-                // i18n: View → Draw with: a graphics system's name (Apple's), usually kept as is
-                Radio("Metal", draw, true, on),
-                // i18n: View → Draw with: a greyed note; Metal failed on this computer, so OpenGL draws the windows
-                off("Metal didn't start here: OpenGL draws"),
-            ),
-        };
-        let mut items = vec![
-            // i18n: View → Draw with: a graphics system's name, usually kept as is
-            Radio(
-                "OpenGL",
-                Cmd::DrawWith(Api::OpenGl),
-                true,
-                chosen == Api::OpenGl,
-            ),
-            choice,
-        ];
-        let failed = renderer::gpu_failed().filter(|_| on);
-        if renderer::active().is_some_and(|a| a != chosen) {
-            items.push(Sep);
-            let last = match failed {
-                Some(why) => {
-                    items.push(failed_note);
-                    // Why, under it ("it": Direct3D, Vulkan or Metal).
-                    match why {
-                        // i18n: View → Draw with: a greyed note under "… didn't start here"; why: no graphics card here has a driver for that graphics system ("it")
-                        Why::NoAdapter => off("No graphics card here has a driver for it"),
-                        // i18n: View → Draw with: a greyed note under "… didn't start here"; why: the window stayed empty, so DWNDO started again with OpenGL
-                        Why::NoFirstFrame => off("Its first frame didn't show within 10 seconds"),
-                        // i18n: View → Draw with: a greyed note under "… didn't start here"; why: DWNDO crashed or was closed while starting with it
-                        Why::EndedEarly => off("Its last start ended before its first frame"),
-                        // i18n: View → Draw with: a greyed note under "… didn't start here"; why: the graphics card stopped working twice (a driver update or reset)
-                        Why::LostTwice => off("The graphics card was lost twice in 10 minutes"),
-                        // i18n: View → Draw with: a greyed note under "… didn't start here"; why: another error, written in DWNDO's log
-                        Why::Other => off("It couldn't start: the log says why"),
-                    }
-                }
-                // i18n: View → Draw with: a greyed note under the choices; the choice takes effect when DWNDO is started again
-                None => off("Applies the next time DWNDO starts"),
-            };
-            items.push(last);
-        }
-        // i18n: View menu: submenu choosing what draws DWNDO's windows: OpenGL, or Direct3D, Vulkan or Metal (graphics systems)
-        Sub("Draw with", true, items)
     }
 
     /// Start Queue / Stop Queue drop-downs (and the Downloads menu's submenus).
@@ -4268,7 +3983,7 @@ impl App {
         branch(
             "All Downloads",
             self.all_open,
-            IconKey::Themed("cat-all", "folder"),
+            IconKey::Silk("folder"),
             None,
             View::All,
             Branch::All,
@@ -4278,7 +3993,7 @@ impl App {
             // i18n: adjective: the downloads that are not complete yet
             "Unfinished",
             self.unfinished_open,
-            IconKey::Themed("cat-unfinished", "folder_go"),
+            IconKey::Silk("folder_go"),
             None,
             View::Unfinished(None),
             Branch::Unfinished,
@@ -4288,7 +4003,7 @@ impl App {
             // i18n: adjective: the downloads that are complete
             "Finished",
             self.finished_open,
-            IconKey::Themed("cat-finished", "folder"),
+            IconKey::Silk("folder"),
             Some("tick"),
             View::Finished(None),
             Branch::Finished,
@@ -4301,7 +4016,7 @@ impl App {
                 // i18n: plural noun: the download queues
                 "Queues",
                 Some(self.queues_open),
-                IconKey::Themed("cat-queues", "folder"),
+                IconKey::Silk("folder"),
                 Some("page_white_stack"),
                 None,
             ),
@@ -4868,15 +4583,6 @@ impl App {
                 Popup::Item(id) => (self.item_entries(id), id),
                 Popup::QueueDrop(start) => (self.queue_drop(start), None),
                 Popup::Node(node) => (self.node_entries(node), None),
-                Popup::DropTarget => (
-                    vec![
-                        MenuEntry::Item("Show DWNDO", Cmd::ShowMain, true, false),
-                        MenuEntry::Item("&Add new download", Cmd::AddUrl, true, false),
-                        MenuEntry::Sep,
-                        MenuEntry::Item("Hide drop target", Cmd::ToggleDropTarget, true, false),
-                    ],
-                    None,
-                ),
             };
             match chrome::popup(
                 &ctx,
@@ -5084,89 +4790,6 @@ impl App {
         }
     }
 
-    /// Tasks → Show drop target: the box while it's on; what is dropped on it is added as if
-    /// given on the command line (an address, a magnet link, a .torrent file).
-    fn drop_target(&mut self, ctx: &egui::Context) {
-        if !self.settings.drop_target {
-            self.drop_target = None;
-            return;
-        }
-        // First shown: beside the main window's top-right corner, on the same screen.
-        let pos = self
-            .settings
-            .drop_target_pos
-            .map(|(x, y)| pos2(x as f32, y as f32))
-            .or_else(|| {
-                ctx.input(|i| i.viewport().outer_rect)
-                    .map(|r| pos2(r.right() - 90.0, r.top() + 90.0))
-            });
-        let dt = self
-            .drop_target
-            .get_or_insert_with(|| crate::droptarget::DropTarget::new(pos));
-        let icon = egui::include_image!("../assets/icons/app/dwndo-48.png");
-        for ev in dt.show(ctx, &icon) {
-            use crate::droptarget::Event;
-            match ev {
-                Event::Drop(s) => self.dropped(vec![s], ctx),
-                Event::ShowMain => self.show_window(ctx),
-                Event::Context(screen) => self.drop_target_menu(screen, ctx),
-                Event::Moved(p) => {
-                    self.settings.drop_target_pos = Some((p.x.round() as i32, p.y.round() as i32));
-                    self.dirty = true;
-                }
-            }
-        }
-    }
-
-    /// The drop target's menu at `screen` (a point on the screen, logical points).
-    fn drop_target_menu(&mut self, screen: Pos2, ctx: &egui::Context) {
-        // Popups take a point in the main window.
-        let origin = ctx
-            .input(|i| i.viewport().inner_rect)
-            .map_or(Pos2::ZERO, |r| r.min);
-        self.open_popup(Popup::DropTarget, screen - origin.to_vec2());
-    }
-
-    /// Tasks → Export: every download's address, as an IDM export file or plain text.
-    fn export(&mut self, ef2: bool) {
-        let (ext, name) = if ef2 {
-            ("ef2", "downloads.ef2")
-        } else {
-            ("txt", "downloads.txt")
-        };
-        let title = crate::i18n::t("Export").to_owned();
-        let key = if ef2 {
-            "app-export-ef2"
-        } else {
-            "app-export-txt"
-        };
-        winui::start_pick(&self.ui_ctx, key, move || {
-            rfd::FileDialog::new()
-                .set_title(title)
-                .add_filter(ext.to_ascii_uppercase(), &[ext])
-                .set_file_name(name)
-                .save_file()
-        });
-    }
-
-    /// Tasks → Export, the file chosen: the addresses written to it.
-    fn export_to(&mut self, path: &std::path::Path, ef2: bool) {
-        let text = if ef2 {
-            crate::transfer::export_ef2(&self.items)
-        } else {
-            crate::transfer::export_text(&self.items)
-        };
-        if let Err(e) = std::fs::write(path, text) {
-            self.notice = Some((
-                crate::i18n::mark("Export"),
-                crate::i18n::fmt(
-                    crate::i18n::t("The list could not be saved: {error}"),
-                    &[("error", &e.to_string())],
-                ),
-            ));
-        }
-    }
-
     /// The window's place and size, the Categories pane and the node shown, kept in the
     /// settings as they change (so they come back at the next start).
     fn remember_layout(&mut self, ctx: &egui::Context) {
@@ -5230,8 +4853,8 @@ impl App {
 
     /// View → Interface size (#262): its keys in the main window (the dialogs take them too), and
     /// a new size, from the menu or the keys in any window, saved; the windows that don't follow
-    /// it by themselves are made to: the main window's minimum size, the drop target (kept where
-    /// it is on the screen). The main window is brought inside the screen once after the start
+    /// it by themselves are made to: the main window's minimum size. The main window is brought
+    /// inside the screen once after the start
     /// and after each change (a large size on a small screen), in the frame after it: egui
     /// measures the window at the old size in the frame a new one applies. False in that frame.
     fn follow_zoom(&mut self, ctx: &egui::Context) -> bool {
@@ -5253,18 +4876,10 @@ impl App {
         if settled {
             return true;
         }
-        let ratio = self.zoom / zoom;
         self.zoom = zoom;
         self.fitted = false;
         tracing::info!("interface size {percent}%");
         ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(MIN));
-        if let Some((x, y)) = self.settings.drop_target_pos {
-            let at = |v: i32| (v as f32 * ratio).round() as i32;
-            self.settings.drop_target_pos = Some((at(x), at(y)));
-        }
-        if let Some(d) = &mut self.drop_target {
-            d.rescale(ctx, ratio);
-        }
         false
     }
 
@@ -5287,8 +4902,7 @@ impl App {
         }
     }
 
-    /// Links dropped (on the main window, on the drop target): each goes the usual way
-    /// (Download File Info).
+    /// Links dropped on the main window: each goes the usual way (Download File Info).
     fn dropped(&mut self, items: Vec<String>, ctx: &egui::Context) {
         for s in items {
             if url::Url::parse(s.trim()).is_ok_and(|u| mdm_engine::supported(&u)) {
@@ -5315,15 +4929,6 @@ impl App {
     /// The system dialogs opened from the main window, answered (winui::start_pick): their
     /// work goes on.
     fn poll_picks(&mut self, ctx: &egui::Context) {
-        if let Some(path) = winui::picked(ctx, "app-export-ef2") {
-            self.export_to(&path, true);
-        }
-        if let Some(path) = winui::picked(ctx, "app-export-txt") {
-            self.export_to(&path, false);
-        }
-        if let Some(path) = winui::picked(ctx, "app-theme-file") {
-            self.add_theme_file(&path, ctx);
-        }
         if let Some(target) = winui::picked(ctx, "app-move-rename")
             && let Some(id) = self.move_rename_for.take()
         {
@@ -5332,30 +4937,6 @@ impl App {
         if let Some(dir) = winui::picked(ctx, "app-move-many") {
             let ids = std::mem::take(&mut self.move_many_for);
             self.move_many_to(ids, dir);
-        }
-    }
-
-    /// View → Theme → Add a theme file, answered: the file copied into the themes folder and
-    /// picked, as clicking it in View → Theme does; a file that isn't a theme says why.
-    fn add_theme_file(&mut self, path: &std::path::Path, ctx: &egui::Context) {
-        match crate::themefile::add(path) {
-            Ok(id) => {
-                self.themes_changed = crate::themefile::changed();
-                self.theme_list = crate::themefile::list();
-                self.run(Cmd::Theme(crate::chrome::label(&id)), None, ctx);
-            }
-            Err(e) => {
-                tracing::warn!("add a theme file: {e}");
-                self.notice = Some((
-                    // i18n: title of the message when View → Theme → Add a theme file fails
-                    crate::i18n::mark("Add a theme file"),
-                    crate::i18n::fmt(
-                        // i18n: {error} is why, in English (a file that isn't a theme or a colour scheme, a colour missing)
-                        crate::i18n::t("This file can't be used as a theme: {error}"),
-                        &[("error", &e)],
-                    ),
-                ));
-            }
         }
     }
 
@@ -6121,7 +5702,6 @@ impl App {
         // Incoming commands and the clock (downloads, queues, Scheduler, saving…): `logic`, just
         // before, which runs minimized too.
         self.poll_picks(&ctx);
-        self.drop_target(&ctx);
         self.main_drops(&ctx);
         self.remember_layout(&ctx);
         // Light or dark: IDM follows Windows' app mode (checked every 2 s) unless View → Dark
@@ -6134,23 +5714,13 @@ impl App {
                 .is_none_or(|t| t.elapsed() > Duration::from_secs(2))
         {
             self.theme_checked = Some(Instant::now());
-            // A theme file added, removed or renamed, pywal's colours written or taken away:
-            // View → Theme lists it.
-            let changed = crate::themefile::changed();
-            let wal = crate::themefile::pywal_file().is_some_and(|p| p.is_file());
-            if changed != self.themes_changed || wal != self.pywal_there {
-                self.themes_changed = changed;
-                self.pywal_there = wal;
-                self.theme_list = crate::themefile::list();
-            }
             let changed = crate::theme::update(
                 self.settings.dark_mode_support,
                 self.settings.always_dark,
                 &ctx,
             );
-            // Native follows the system's accent and contrast as they change, a theme made from
-            // pywal's colours the colours `wal` writes for each new wallpaper.
-            let changed = if crate::theme::follow_system(&ctx) || crate::theme::follow_pywal() {
+            // Native follows the system's accent and contrast as they change.
+            let changed = if crate::theme::follow_system(&ctx) {
                 crate::theme::apply_theme(&ctx);
                 true
             } else {
@@ -6182,6 +5752,55 @@ impl App {
         self.dialogs(&ctx);
         crate::crash::frame_end();
         crate::renderer::frame_done(&ctx);
+    }
+}
+
+/// Links and files dropped on the main window: on Windows through the window's own OLE
+/// `IDropTarget` (browsers hand links over that way); macOS and Linux hand dropped files over
+/// through winit, read from egui itself.
+struct Drops {
+    rx: std::sync::mpsc::Receiver<String>,
+    #[cfg_attr(not(windows), allow(dead_code))]
+    tx: std::sync::mpsc::Sender<String>,
+    /// Something droppable is being dragged over the window (highlight).
+    over: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    #[cfg(windows)]
+    ole: Option<crate::win32::ole::Registration>,
+}
+
+impl Default for Drops {
+    fn default() -> Self {
+        let (tx, rx) = std::sync::mpsc::channel();
+        Drops {
+            rx,
+            tx,
+            over: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            #[cfg(windows)]
+            ole: None,
+        }
+    }
+}
+
+impl Drops {
+    /// What was dropped on the window titled `title` since the last call (it is registered
+    /// with OLE once it exists).
+    #[cfg_attr(not(windows), allow(unused_variables))]
+    fn poll(&mut self, ctx: &egui::Context, title: &str) -> Vec<String> {
+        #[cfg(windows)]
+        if self.ole.is_none() {
+            self.ole = crate::win32::ole::Registration::new(
+                title,
+                self.tx.clone(),
+                self.over.clone(),
+                ctx,
+            );
+        }
+        self.rx.try_iter().collect()
+    }
+
+    /// Something droppable is over the window.
+    fn over(&self) -> bool {
+        self.over.load(std::sync::atomic::Ordering::Relaxed)
     }
 }
 

@@ -1,6 +1,6 @@
 //! The only Windows FFI in DWNDO (D-008): IDM's dialog frame for our dialog windows, and the
 //! shell's own small file-type icons (the ones Explorer and IDM show — Windows' artwork, not IDM's),
-//! and the drop target's OLE `IDropTarget` (`ole`).
+//! and the main window's OLE `IDropTarget` (`ole`).
 #![allow(unsafe_code)]
 
 use std::ffi::c_void;
@@ -754,8 +754,8 @@ fn caption_less_frames() -> bool {
 /// How a window whose title bar is ours is framed without a caption style ([`caption_less`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Drawn {
-    /// A fixed size (the progress window, a dialog with a style theme's title bar): a plain
-    /// popup, all client, as the drop target and the menus are (#210, #231).
+    /// A fixed size (the progress window, a dialog with a drawn title bar): a plain popup,
+    /// all client, as menus are (#210).
     Fixed,
     /// Resizable (the main window with a style theme): a popup with the system's sizing frame,
     /// for resizing on every edge, Aero Snap and Snap Layouts, the shadow, and maximizing.
@@ -779,8 +779,8 @@ impl Drawn {
 /// resizable; its system menu and its Minimize and Maximize kept (the taskbar's and Alt+Space's
 /// commands). With a caption style hidden by our WM_NCCALCSIZE, a Windows 11 Insider build
 /// (22635) placed the window's picture where the style's client would have been: a black band a
-/// title bar tall across the top of the progress window, as it did with the menus (#210) and the
-/// drop target (#231). Here what the styles describe is what the window is: the system's own
+/// title bar tall across the top of the progress window, as it did with the menus (#210). Here
+/// what the styles describe is what the window is: the system's own
 /// WM_NCCALCSIZE frames it, no other reading can differ.
 pub(crate) fn drawn_style(style: u32, kind: Drawn) -> u32 {
     use windows_sys::Win32::UI::WindowsAndMessaging::{WS_CAPTION, WS_POPUP};
@@ -1632,30 +1632,14 @@ pub fn main_minimize_to_tray(ctx: &egui::Context, enabled: bool) -> bool {
     })
 }
 
-/// What a borderless window of ours is, for [`popup_window`]: every one is a plain popup
-/// ([`popup_style`], #208); they differ in how they take the pointer and how they look.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Popup {
-    /// A menu (chrome.rs): never activated, so the main window keeps the focus and the
-    /// keyboard; Windows 11's small rounded corners and a 1 px border in this colour
-    /// (0x00BBGGRR); no window-open animation (menus just appear).
-    Menu { border: u32 },
-    /// A small floating window (the drop target, droptarget.rs): activated when clicked, as
-    /// any window; Windows 11's rounded corners, border and shadow, as it had with its caption
-    /// style.
-    Floating,
-}
-
-/// The subclass of every borderless window of ours ([`popup_proc`]): its id, and its data's
-/// flag for a window never activated (a menu).
+/// The subclass of every borderless window of ours ([`popup_proc`]): its id.
 const POPUP_SUBCLASS: usize = 0x3e1;
-const POPUP_NO_ACTIVATE: usize = 1;
 
 /// A borderless window's style: a plain popup, as Win32's own menus are, without the caption,
 /// frame and caption buttons winit gives every borderless window (it keeps WS_CAPTION and hides
 /// the frame in WM_NCCALCSIZE). With a caption style, whatever lays the window out by its
 /// styles rather than by our WM_NCCALCSIZE puts the client a caption lower and a frame to the
-/// right: on a Windows 11 Insider build (22635) each menu, and the drop target, showed a black
+/// right: on a Windows 11 Insider build (22635) each menu showed a black
 /// band a caption tall across its top and its picture moved down by as much (#208). Without
 /// one, every reading agrees: the client is the whole window.
 pub(crate) fn popup_style(style: u32) -> u32 {
@@ -1669,11 +1653,11 @@ pub(crate) fn popup_style(style: u32) -> u32 {
 /// The extended styles a borderless window keeps: no taskbar button or Alt+Tab entry (a tool
 /// window, without the app window style winit gives every window, which asks for a button),
 /// and a menu is never activated.
-fn popup_ex_style(ex: u32, no_activate: bool) -> u32 {
+fn popup_ex_style(ex: u32) -> u32 {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
     };
-    (ex & !WS_EX_APPWINDOW) | WS_EX_TOOLWINDOW | if no_activate { WS_EX_NOACTIVATE } else { 0 }
+    (ex & !WS_EX_APPWINDOW) | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
 }
 
 #[cfg(test)]
@@ -1685,12 +1669,11 @@ mod popup_style_tests {
         WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE,
     };
 
-    /// winit's borderless window as it creates a menu or the drop target (style 0x16CB0000: a
-    /// caption, system menu, minimize and maximize boxes), and the extended styles
-    /// popup_window gives a menu and the drop target (always on top, a window edge).
+    /// winit's borderless window as it creates a menu (style 0x16CB0000: a caption, system
+    /// menu, minimize and maximize boxes), and the extended styles popup_window gives a menu
+    /// (always on top, a window edge).
     const WINIT_BORDERLESS: u32 = 0x16CB_0000;
     const MENU_EX: u32 = 0x0804_0198;
-    const DROP_TARGET_EX: u32 = 0x0000_0198;
 
     /// The frame (left, top, right, bottom) the styles alone put round a `w` × `h` client: what
     /// a reader of the styles, rather than of our WM_NCCALCSIZE, takes for it.
@@ -1723,43 +1706,15 @@ mod popup_style_tests {
     }
 
     #[test]
-    fn the_drop_target_is_a_popup_whose_client_is_all_of_it() {
-        // The black band left on build 22635 once menus were fixed (#208): a caption about
-        // 26 px tall over the 56 px box, its picture moved down by as much.
-        let [_, top, _, _] = frame(WINIT_BORDERLESS, 0x0004_0118, 56, 56);
-        assert!(top > 20, "a caption's height above its client: {top}");
-        let style = popup_style(WINIT_BORDERLESS);
-        assert_eq!(
-            style,
-            WS_POPUP | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN
-        );
-        // As winit makes it (always on top, a window edge, files accepted, an app window).
-        let ex = popup_ex_style(0x0004_0118, false);
-        assert_eq!(ex, DROP_TARGET_EX);
-        assert_eq!(frame(style, ex, 56, 56), [0, 0, 0, 0]);
-        assert_eq!(popup_style(style), style);
-    }
-
-    #[test]
     fn a_popup_keeps_its_extended_styles() {
         // winit's own extended styles for it (always on top, a window edge, files accepted,
         // an app window), without ours: they come back, but for the app window's.
         let winit_ex = WS_EX_TOPMOST | 0x0000_0100 | 0x0000_0010 | WS_EX_APPWINDOW;
-        let menu = popup_ex_style(winit_ex, true);
+        let menu = popup_ex_style(winit_ex);
         assert_eq!(menu & WS_EX_APPWINDOW, 0);
         assert_eq!(menu & WS_EX_NOACTIVATE, WS_EX_NOACTIVATE);
         assert_eq!(menu & WS_EX_TOOLWINDOW, WS_EX_TOOLWINDOW);
         assert_eq!(menu & WS_EX_TOPMOST, WS_EX_TOPMOST);
-        // The drop target is activated as any window (a click on it, a drag), but has no
-        // taskbar button either; an off-screen test copy's never-activate stays.
-        let floating = popup_ex_style(winit_ex, false);
-        assert_eq!(floating & WS_EX_NOACTIVATE, 0);
-        assert_eq!(floating & WS_EX_TOOLWINDOW, WS_EX_TOOLWINDOW);
-        assert_eq!(floating & WS_EX_TOPMOST, WS_EX_TOPMOST);
-        assert_eq!(
-            popup_ex_style(winit_ex | WS_EX_NOACTIVATE, false) & WS_EX_NOACTIVATE,
-            WS_EX_NOACTIVATE
-        );
     }
 
     /// A real (hidden, off-screen) window with winit's borderless styles, made a popup by
@@ -1770,72 +1725,59 @@ mod popup_style_tests {
         use windows_sys::Win32::UI::WindowsAndMessaging::{
             CreateWindowExW, DestroyWindow, GetClientRect, GetWindowRect, WS_CAPTION,
         };
-        for (n, kind) in [
-            Popup::Floating,
-            Popup::Menu {
-                border: 0x00ff_0000,
-            },
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let title = format!("mdm popup test {n} {}", std::process::id());
-            let wide: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
-            let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
-            // SAFETY: a hidden window of the system's STATIC class on this thread, destroyed
-            // below; the strings are NUL-terminated.
-            let hwnd = unsafe {
-                CreateWindowExW(
-                    0x0000_0108,
-                    class.as_ptr(),
-                    wide.as_ptr(),
-                    WINIT_BORDERLESS & !WS_VISIBLE,
-                    -20000,
-                    -20000,
-                    56,
-                    56,
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    std::ptr::null(),
-                )
-            };
-            assert!(!hwnd.is_null());
-            assert!(popup_window(&title, kind), "applied once");
-            assert!(!popup_window(&title, kind), "only once");
-            // SAFETY: our own window; plain queries and style changes, as winit's.
-            unsafe {
-                let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
-                assert_eq!(style & WS_CAPTION, 0);
-                assert_ne!(style & WS_POPUP, 0);
-                // winit setting its caption style again: the subclass keeps the popup's.
-                SetWindowLongPtrW(hwnd, GWL_STYLE, (style | WS_CAPTION) as isize);
-                assert_eq!(GetWindowLongPtrW(hwnd, GWL_STYLE) as u32, style);
-                let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
-                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, 0x0000_0108);
-                assert_eq!(GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32, ex);
-                assert_eq!(
-                    ex & WS_EX_NOACTIVATE != 0,
-                    matches!(kind, Popup::Menu { .. })
-                );
-                // Its size as the drop target's (a window with a caption style can't be made
-                // that narrow: a popup can), then its client is the whole window.
-                SetWindowPos(
-                    hwnd,
-                    std::ptr::null_mut(),
-                    0,
-                    0,
-                    56,
-                    56,
-                    SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
-                );
-                let (mut w, mut c): (RECT, RECT) = (zeroed(), zeroed());
-                GetWindowRect(hwnd, &mut w);
-                GetClientRect(hwnd, &mut c);
-                assert_eq!([w.right - w.left, w.bottom - w.top], [56, 56]);
-                assert_eq!([c.left, c.top, c.right, c.bottom], [0, 0, 56, 56]);
-                DestroyWindow(hwnd);
-            }
+        let title = format!("mdm popup test {}", std::process::id());
+        let wide: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
+        let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
+        // SAFETY: a hidden window of the system's STATIC class on this thread, destroyed
+        // below; the strings are NUL-terminated.
+        let hwnd = unsafe {
+            CreateWindowExW(
+                0x0000_0108,
+                class.as_ptr(),
+                wide.as_ptr(),
+                WINIT_BORDERLESS & !WS_VISIBLE,
+                -20000,
+                -20000,
+                56,
+                56,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null(),
+            )
+        };
+        assert!(!hwnd.is_null());
+        assert!(popup_window(&title, 0x00ff_0000), "applied once");
+        assert!(!popup_window(&title, 0x00ff_0000), "only once");
+        // SAFETY: our own window; plain queries and style changes, as winit's.
+        unsafe {
+            let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
+            assert_eq!(style & WS_CAPTION, 0);
+            assert_ne!(style & WS_POPUP, 0);
+            // winit setting its caption style again: the subclass keeps the popup's.
+            SetWindowLongPtrW(hwnd, GWL_STYLE, (style | WS_CAPTION) as isize);
+            assert_eq!(GetWindowLongPtrW(hwnd, GWL_STYLE) as u32, style);
+            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, 0x0000_0108);
+            assert_eq!(GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32, ex);
+            assert_ne!(ex & WS_EX_NOACTIVATE, 0);
+            // A popup can be made narrow (a window with a caption style can't), then its
+            // client is the whole window.
+            SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                0,
+                0,
+                56,
+                56,
+                SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+            );
+            let (mut w, mut c): (RECT, RECT) = (zeroed(), zeroed());
+            GetWindowRect(hwnd, &mut w);
+            GetClientRect(hwnd, &mut c);
+            assert_eq!([w.right - w.left, w.bottom - w.top], [56, 56]);
+            assert_eq!([c.left, c.top, c.right, c.bottom], [0, 0, 56, 56]);
+            DestroyWindow(hwnd);
         }
     }
 }
@@ -1843,23 +1785,21 @@ mod popup_style_tests {
 /// Every borderless window of ours: it keeps its popup styles when winit sets the styles again
 /// (it does on every change of its window flags, showing the window included), and its client
 /// is the whole window, with no frame (winit's borderless frame moves the client a pixel down,
-/// for a shadow drawn round a caption style, which a popup has no need of). A menu's (`data`
-/// has [`POPUP_NO_ACTIVATE`]) answers mouse-activation with "don't activate": clicking an item
-/// must not take focus from the main window (which would close the menu before the click
-/// completes).
+/// for a shadow drawn round a caption style, which a popup has no need of). A menu answers
+/// mouse-activation with "don't activate": clicking an item must not take focus from the main
+/// window (which would close the menu before the click completes).
 unsafe extern "system" fn popup_proc(
     hwnd: HWND,
     msg: u32,
     wparam: WPARAM,
     lparam: LPARAM,
     _id: usize,
-    data: usize,
+    _data: usize,
 ) -> LRESULT {
     use windows_sys::Win32::UI::WindowsAndMessaging::{STYLESTRUCT, WM_STYLECHANGING};
     const WM_MOUSEACTIVATE: u32 = 0x0021;
     const MA_NOACTIVATE: LRESULT = 3;
-    let no_activate = data & POPUP_NO_ACTIVATE != 0;
-    if msg == WM_MOUSEACTIVATE && no_activate {
+    if msg == WM_MOUSEACTIVATE {
         return MA_NOACTIVATE;
     }
     if msg == WM_STYLECHANGING && lparam != 0 {
@@ -1868,7 +1808,7 @@ unsafe extern "system" fn popup_proc(
         let s = unsafe { &mut *(lparam as *mut STYLESTRUCT) };
         match wparam as i32 {
             GWL_STYLE => s.styleNew = popup_style(s.styleNew),
-            GWL_EXSTYLE => s.styleNew = popup_ex_style(s.styleNew, no_activate),
+            GWL_EXSTYLE => s.styleNew = popup_ex_style(s.styleNew),
             _ => {}
         }
         return 0;
@@ -1882,22 +1822,22 @@ unsafe extern "system" fn popup_proc(
 }
 
 /// Make our borderless window titled `title` a plain popup window whose client is all of it
-/// ([`popup_style`], #208), with no taskbar entry, and the rest of what `kind` says. Every
-/// borderless window of ours comes here (chrome.rs's `popup_viewport` and `style_popup`). Call
+/// ([`popup_style`], #208), with no taskbar entry, a menu's small rounded corners and its
+/// border in `border` (0x00BBGGRR). Every borderless window of ours comes here (chrome.rs's
+/// `popup_viewport` and `style_popup`). Call
 /// it in the window's own pass, before anything is drawn in it: its frame changes, and a
 /// picture drawn before that is lost with the old frame (black until something makes it draw
 /// again). Cheap to call every frame: returns true only on the call that applied it; the window
 /// is created hidden and should be shown then.
-pub fn popup_window(title: &str, kind: Popup) -> bool {
+pub fn popup_window(title: &str, border: u32) -> bool {
     use windows_sys::Win32::Graphics::Dwm::{
         DWMWA_BORDER_COLOR, DWMWA_TRANSITIONS_FORCEDISABLED, DWMWA_WINDOW_CORNER_PREFERENCE,
-        DWMWCP_ROUND, DWMWCP_ROUNDSMALL, DwmSetWindowAttribute,
+        DWMWCP_ROUNDSMALL, DwmSetWindowAttribute,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetPropW, SWP_NOSIZE, SetPropW};
     let Some(hwnd) = find_own_window(title) else {
         return false;
     };
-    let no_activate = matches!(kind, Popup::Menu { .. });
     // SAFETY: our own window, on its thread; the subclass proc lives as long as the program;
     // the DWM attributes are read from locals during the calls.
     unsafe {
@@ -1907,20 +1847,17 @@ pub fn popup_window(title: &str, kind: Popup) -> bool {
             return false;
         }
         SetPropW(hwnd, done.as_ptr(), 1usize as _);
-        if let Popup::Menu { .. } = kind {
-            let off: i32 = 1;
-            DwmSetWindowAttribute(
-                hwnd,
-                DWMWA_TRANSITIONS_FORCEDISABLED as u32,
-                &off as *const i32 as *const c_void,
-                size_of::<i32>() as u32,
-            );
-        }
+        let off: i32 = 1;
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_TRANSITIONS_FORCEDISABLED as u32,
+            &off as *const i32 as *const c_void,
+            size_of::<i32>() as u32,
+        );
         // The subclass first: it keeps the styles below when winit sets its own again.
-        let data = if no_activate { POPUP_NO_ACTIVATE } else { 0 };
-        SetWindowSubclass(hwnd, Some(popup_proc), POPUP_SUBCLASS, data);
+        SetWindowSubclass(hwnd, Some(popup_proc), POPUP_SUBCLASS, 0);
         let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
-        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, popup_ex_style(ex, no_activate) as isize);
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, popup_ex_style(ex) as isize);
         let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
         SetWindowLongPtrW(hwnd, GWL_STYLE, popup_style(style) as isize);
         // The frame measured again (WM_NCCALCSIZE): no caption, the client the whole window.
@@ -1934,24 +1871,19 @@ pub fn popup_window(title: &str, kind: Popup) -> bool {
             SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
         );
         // Windows 11 rounds a window with a caption style by itself, not a popup: asked for.
-        let corner = match kind {
-            Popup::Menu { .. } => DWMWCP_ROUNDSMALL,
-            Popup::Floating => DWMWCP_ROUND,
-        };
+        let corner = DWMWCP_ROUNDSMALL;
         DwmSetWindowAttribute(
             hwnd,
             DWMWA_WINDOW_CORNER_PREFERENCE as u32,
             &corner as *const _ as *const c_void,
             size_of::<i32>() as u32,
         );
-        if let Popup::Menu { border } = kind {
-            DwmSetWindowAttribute(
-                hwnd,
-                DWMWA_BORDER_COLOR as u32,
-                &border as *const u32 as *const c_void,
-                size_of::<u32>() as u32,
-            );
-        }
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_BORDER_COLOR as u32,
+            &border as *const u32 as *const c_void,
+            size_of::<u32>() as u32,
+        );
     }
     true
 }
@@ -2539,20 +2471,6 @@ pub fn system_proxy() -> Option<(String, String)> {
     Some((host.to_owned(), port.to_owned()))
 }
 
-/// Play a .wav file without waiting (Options → Sounds).
-pub fn play_sound(file: &str) {
-    use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_FILENAME, SND_NODEFAULT};
-    let wide: Vec<u16> = file.encode_utf16().chain(Some(0)).collect();
-    // SAFETY: a NUL-terminated path; SND_ASYNC copies what it needs before returning.
-    unsafe {
-        PlaySoundW(
-            wide.as_ptr(),
-            std::ptr::null_mut(),
-            SND_FILENAME | SND_ASYNC | SND_NODEFAULT,
-        );
-    }
-}
-
 /// The Run key's value DWNDO keeps its startup entry in (Options → "Launch on startup", the
 /// installer's "Start when Windows starts"). An off-screen test copy never touches the user's:
 /// it uses `DWNDO_TEST_RUN_VALUE`'s name when given one, else none at all (#226's checks).
@@ -2997,7 +2915,7 @@ fn open_folder_index() -> Option<i32> {
     }
 }
 
-/// The drop target's OLE side (`droptarget.rs`): a minimal `IDropTarget` that accepts links
+/// The main window's OLE side: a minimal `IDropTarget` that accepts links
 /// (UniformResourceLocatorW), text and files.
 pub mod ole {
 
@@ -3301,7 +3219,7 @@ pub mod ole {
         }
     }
 
-    /// Our target registered on the drop window; revoked when dropped.
+    /// Our target registered on the main window; revoked when dropped.
     pub struct Registration {
         hwnd: HWND,
         target: *mut Target,
@@ -3336,118 +3254,6 @@ pub mod ole {
             }
             Some(Registration { hwnd, target })
         }
-
-        /// Off-screen test copies only (DWNDO_TEST_DROP, droptarget.rs): `text` dropped on the
-        /// window as a browser drops a link, without a mouse: a data object holding it as
-        /// "UniformResourceLocatorW" goes to the drop target OLE has registered for the window
-        /// (DragEnter, then Drop), as OLE's drag loop hands it. False when the window holds no
-        /// registration of ours.
-        pub fn test_drop(&self, text: &str) -> bool {
-            use windows_sys::Win32::UI::WindowsAndMessaging::GetPropW;
-            // OLE keeps the target registered for a window in this property of it (in the
-            // process that registered it: the target itself).
-            let prop: Vec<u16> = "OleDropTargetInterface\0".encode_utf16().collect();
-            // SAFETY: a property read on our own window.
-            let registered = unsafe { GetPropW(self.hwnd, prop.as_ptr()) };
-            if registered != self.target.cast() {
-                tracing::warn!("test drop: the window holds no drop target of ours");
-                return false;
-            }
-            let data = Box::into_raw(Box::new(TestData {
-                vtbl: &TEST_DATA_VTBL,
-                text: text.encode_utf16().chain(Some(0)).collect(),
-            }));
-            let target = registered as *mut Target;
-            let mut effect = DROPEFFECT_COPY;
-            // SAFETY: our live target, called through its vtable as OLE does, with a data
-            // object that lives until both calls return.
-            unsafe {
-                let pt = PointL { x: 0, y: 0 };
-                ((*target).vtbl.drag_enter)(target, data.cast(), 0, pt, &mut effect);
-                let pt = PointL { x: 0, y: 0 };
-                ((*target).vtbl.drop)(target, data.cast(), 0, pt, &mut effect);
-                std::mem::drop(Box::from_raw(data));
-            }
-            tracing::info!("test drop: {text} (effect {effect})");
-            effect == DROPEFFECT_COPY
-        }
-    }
-
-    /// The data object of [`Registration::test_drop`]: its text as a link (or plain text), in
-    /// memory the receiver frees (ReleaseStgMedium).
-    #[repr(C)]
-    struct TestData {
-        vtbl: &'static TestDataVtbl,
-        text: Vec<u16>,
-    }
-
-    /// IDataObject's vtable up to GetData, all the receiver calls.
-    #[repr(C)]
-    struct TestDataVtbl {
-        query_interface:
-            unsafe extern "system" fn(*mut c_void, *const Guid, *mut *mut c_void) -> HResult,
-        add_ref: unsafe extern "system" fn(*mut c_void) -> u32,
-        release: unsafe extern "system" fn(*mut c_void) -> u32,
-        get_data:
-            unsafe extern "system" fn(*mut TestData, *const FormatEtc, *mut StgMedium) -> HResult,
-    }
-
-    static TEST_DATA_VTBL: TestDataVtbl = TestDataVtbl {
-        query_interface: test_data_query,
-        add_ref: test_data_ref,
-        release: test_data_ref,
-        get_data: test_data_get,
-    };
-
-    unsafe extern "system" fn test_data_query(
-        _this: *mut c_void,
-        _iid: *const Guid,
-        out: *mut *mut c_void,
-    ) -> HResult {
-        // SAFETY: `out` is the caller's.
-        unsafe { *out = std::ptr::null_mut() };
-        E_NOINTERFACE
-    }
-
-    /// Owned by test_drop for the calls: no counting.
-    unsafe extern "system" fn test_data_ref(_this: *mut c_void) -> u32 {
-        1
-    }
-
-    unsafe extern "system" fn test_data_get(
-        this: *mut TestData,
-        fmt: *const FormatEtc,
-        out: *mut StgMedium,
-    ) -> HResult {
-        const DV_E_FORMATETC: HResult = 0x8004_0064_u32 as i32;
-        const GMEM_MOVEABLE: u32 = 2;
-        #[link(name = "kernel32")]
-        unsafe extern "system" {
-            fn GlobalAlloc(flags: u32, bytes: usize) -> *mut c_void;
-        }
-        // SAFETY: valid pointers for the call; the memory is filled within its size and handed
-        // to the caller, who releases it.
-        unsafe {
-            let name: Vec<u16> = "UniformResourceLocatorW\0".encode_utf16().collect();
-            let url_format = RegisterClipboardFormatW(name.as_ptr()) as u16;
-            if (*fmt).cf != url_format && (*fmt).cf != CF_UNICODETEXT {
-                return DV_E_FORMATETC;
-            }
-            let text = &(*this).text;
-            let h = GlobalAlloc(GMEM_MOVEABLE, text.len() * 2);
-            let p = GlobalLock(h) as *mut u16;
-            if p.is_null() {
-                return DV_E_FORMATETC;
-            }
-            std::ptr::copy_nonoverlapping(text.as_ptr(), p, text.len());
-            GlobalUnlock(h);
-            *out = StgMedium {
-                tymed: TYMED_HGLOBAL,
-                handle: h,
-                unk_for_release: std::ptr::null_mut(),
-            };
-        }
-        S_OK
     }
 
     impl Drop for Registration {

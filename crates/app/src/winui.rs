@@ -5605,24 +5605,12 @@ pub mod caption {
             }
         }
 
-        /// The theme icon set's name for its glyph (`crate::themeicons`).
-        fn need(self, maximized: bool) -> &'static str {
-            match self {
-                CaptionButton::Close => "ui-close",
-                CaptionButton::Maximize if maximized => "ui-restore",
-                CaptionButton::Maximize => "ui-maximize",
-                CaptionButton::Minimize => "ui-minimize",
-                CaptionButton::ToTray => "ui-to-tray",
-            }
-        }
-
-        /// Its glyph: the theme's icon set's where it has one, else Segoe Fluent's shapes drawn
-        /// as our own vectors, 10 px across and 1 px wide at `size` 1 and `width` 1 (Restore's
-        /// two squares while maximized).
+        /// Its glyph: Segoe Fluent's shapes drawn as our own vectors, 10 px across and 1 px wide
+        /// at `size` 1 and `width` 1 (Restore's two squares while maximized).
         #[allow(clippy::too_many_arguments)]
         fn glyph(
             self,
-            ui: &Ui,
+            _ui: &Ui,
             p: &Painter,
             c: Pos2,
             ink: Color32,
@@ -5630,24 +5618,6 @@ pub mod caption {
             size: f32,
             width: f32,
         ) {
-            let px = 16.0 * size * ui.ctx().pixels_per_point();
-            if let Some((src, tint)) =
-                crate::themeicons::source(self.need(maximized), px, ink, true)
-            {
-                let rc = Rect::from_center_size(c, vec2(16.0, 16.0) * size);
-                let img = egui::Image::new(src);
-                if let Ok(egui::load::TexturePoll::Ready { texture }) =
-                    img.load_for_size(ui.ctx(), rc.size())
-                {
-                    p.image(
-                        texture.id,
-                        rc,
-                        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                        tint,
-                    );
-                    return;
-                }
-            }
             let s = Stroke::new(width, ink);
             let v = |x: f32, y: f32| c + vec2(x, y) * size;
             if self == CaptionButton::Maximize && maximized {

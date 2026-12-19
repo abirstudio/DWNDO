@@ -397,20 +397,9 @@ pub enum IconStyle {
     Color,
     /// The text colour.
     Mono,
-    /// The accent.
-    Accent,
 }
 
-impl IconStyle {
-    pub fn from_key(s: &str) -> Option<Self> {
-        match s {
-            "color" | "colour" => Some(IconStyle::Color),
-            "mono" => Some(IconStyle::Mono),
-            "accent" => Some(IconStyle::Accent),
-            _ => None,
-        }
-    }
-}
+
 
 /// How the shared painters draw each kind of control (#45): the classic look's are Windows 11's;
 /// the style themes pick their era's. Colours and sizes still come from the palette and metrics.
@@ -445,6 +434,7 @@ pub enum FieldFocus {
     Ring,
 }
 
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CheckLook {
     Fluent,
@@ -465,6 +455,7 @@ pub enum CheckLook {
 }
 
 /// How a push button shows the pointer and a press.
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ButtonLook {
     /// Windows 11: its face lighter under the pointer, its bottom edge flattened pressed.
@@ -487,6 +478,7 @@ pub enum ScrollLook {
     Classic,
 }
 
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProgressLook {
     Line,
@@ -498,6 +490,7 @@ pub enum ProgressLook {
 }
 
 /// A drawn title bar's look: its buttons and where the title sits.
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CaptionLook {
     /// The system draws it (Windows' own frame, the window manager's elsewhere).
@@ -521,6 +514,7 @@ pub enum CaptionLook {
 }
 
 /// How the keyboard focus is drawn around a control.
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FocusLook {
     /// Windows: a dotted rectangle, every other pixel, in the focus ink.
@@ -541,51 +535,12 @@ impl Controls {
         focus: FocusLook::Dotted,
         button: ButtonLook::Fluent,
     };
-
-    /// Sets the control with this key to the style named `value`; false when either is unknown.
-    pub fn set(&mut self, key: &str, value: &str) -> bool {
-        match (key, value) {
-            ("field-focus", "line") => self.field_focus = FieldFocus::Line,
-            ("field-focus", "border") => self.field_focus = FieldFocus::Border,
-            ("field-focus", "ring") => self.field_focus = FieldFocus::Ring,
-            ("check", "fluent") => self.check = CheckLook::Fluent,
-            ("check", "square") => self.check = CheckLook::Square,
-            ("check", "adwaita") => self.check = CheckLook::Adwaita,
-            ("check", "breeze") => self.check = CheckLook::Breeze,
-            ("check", "luna") => self.check = CheckLook::Luna,
-            ("check", "aero") => self.check = CheckLook::Aero,
-            ("check", "aqua") => self.check = CheckLook::Aqua,
-            ("button", "fluent") => self.button = ButtonLook::Fluent,
-            ("button", "breeze") => self.button = ButtonLook::Breeze,
-            ("button", "luna") => self.button = ButtonLook::Luna,
-            ("button", "aero") => self.button = ButtonLook::Aero,
-            ("button", "aqua") => self.button = ButtonLook::Aqua,
-            ("progress", "line") => self.progress = ProgressLook::Line,
-            ("progress", "bar") => self.progress = ProgressLook::Bar,
-            ("progress", "blocks") => self.progress = ProgressLook::Blocks,
-            ("progress", "gloss") => self.progress = ProgressLook::Gloss,
-            ("scroll", "overlay") => self.scroll = ScrollLook::Overlay,
-            ("scroll", "classic") => self.scroll = ScrollLook::Classic,
-            ("caption", "system") => self.caption = CaptionLook::System,
-            ("caption", "metro") => self.caption = CaptionLook::Metro,
-            ("caption", "adwaita") => self.caption = CaptionLook::Adwaita,
-            ("caption", "breeze") => self.caption = CaptionLook::Breeze,
-            ("caption", "luna") => self.caption = CaptionLook::Luna,
-            ("caption", "aero") => self.caption = CaptionLook::Aero,
-            ("caption", "aqua") => self.caption = CaptionLook::Aqua,
-            ("focus", "dotted") => self.focus = FocusLook::Dotted,
-            ("focus", "ring") => self.focus = FocusLook::Ring,
-            ("focus", "frame") => self.focus = FocusLook::Frame,
-            _ => return false,
-        }
-        true
-    }
 }
 
 /// A whole theme: its two variants, its sizes and its icons.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Theme {
-    /// Built-in: its fixed id; from a file: the file's name without its extension.
+    /// Built-in: its fixed id.
     pub id: Cow<'static, str>,
     /// What the theme calls itself.
     pub name: Cow<'static, str>,
@@ -593,8 +548,6 @@ pub struct Theme {
     pub dark: Palette,
     pub metrics: Metrics,
     pub icons: IconStyle,
-    /// The theme's icon set (`crate::themeicons`), by name; None: the classic icons.
-    pub icon_set: Option<Cow<'static, str>>,
     /// How each kind of control is drawn.
     pub controls: Controls,
 }
@@ -606,7 +559,7 @@ impl Theme {
     }
 }
 
-/// The classic look, DWNDO's default.
+/// The classic look, written out in the palette table above.
 pub static CLASSIC: Theme = Theme {
     id: Cow::Borrowed("classic"),
     name: Cow::Borrowed("Classic"),
@@ -614,54 +567,343 @@ pub static CLASSIC: Theme = Theme {
     dark: Palette::classic(true),
     metrics: Metrics::CLASSIC,
     icons: IconStyle::Color,
-    icon_set: None,
     controls: Controls::CLASSIC,
 };
 
-/// The built-in themes that don't change by themselves, the default first: DWNDO's own look,
-/// then the classic one (written out above), then the ones shipped as theme files
-/// (`assets/themes/`, in the format users write, so they double as examples). Native follows
-/// the system and is made when chosen (`crate::native`).
-pub fn builtins() -> [&'static Theme; 9] {
-    static DWNDO: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(|| {
-        crate::themefile::builtin("dwndo", include_str!("../assets/themes/dwndo.toml"))
+/// DWNDO's default controls: the classic layout with the rounded focus ring.
+const DWNDO_CONTROLS: Controls = Controls {
+    focus: FocusLook::Ring,
+    ..Controls::CLASSIC
+};
+
+// DWNDO's own look: derived from its seeds, then its palette roles in code. The role keys
+// match the palette! table above; Moved here from its former theme file so the default look
+// stays byte-for-byte the same without a theme-file reader.
+const DWNDO_DARK: &[(&str, &str)] = &[
+    ("window", "#0b0c10"),
+    ("list", "#15171f"),
+    ("list.frame", "#272a35"),
+    ("grid", "#20232d"),
+    ("list.grid", "#232634"),
+    ("tree", "#111217"),
+    ("tree.frame", "#272a35"),
+    ("tree.lines", "#2e3240"),
+    ("tree.expander", "#8b90a0"),
+    ("menubar", "#111217"),
+    ("menubar.bottom", "#272a35"),
+    ("menubar.line", "#272a35"),
+    ("menubar.hot", "#b026ff26"),
+    ("menubar.open", "#20232d"),
+    ("menu", "#191b23"),
+    ("menu.item", "#191b23"),
+    ("menu.hot", "#b026ff2e"),
+    ("menu.border", "#2e3240"),
+    ("menu.sep", "#2e3240"),
+    ("menu.text", "#f2f3f7"),
+    ("menu.glyph", "#b026ff"),
+    ("menu.text.disabled", "#6e7487"),
+    ("header", "#191b23"),
+    ("header.line", "#272a35"),
+    ("header.sep", "#272a35"),
+    ("table.line", "#232634"),
+    ("header.sorted", "#20232d"),
+    ("header.sort-arrow", "#b026ff"),
+    ("toolbar.line", "#272a35"),
+    ("toolbar.line.light", "#20232d"),
+    ("toolbar.hot", "#20232d"),
+    ("toolbar.hot.faint", "#b026ff14"),
+    ("toolbar.pressed", "#2a1b3d"),
+    ("toolbar.hot.edge", "#b026ff"),
+    ("toolbar.hot.border", "#b026ff"),
+    ("toolbar.text.disabled", "#6e7487"),
+    ("toolbar.arrow", "#b026ff"),
+    ("icon.disabled", "#5a5f70"),
+    ("icon.disabled.end", "#404656"),
+    ("field", "#1b1e29"),
+    ("field.border", "#2e3240"),
+    ("field.bottom", "#3a3f52"),
+    ("field.disabled", "#15171f"),
+    ("field.disabled.border", "#232634"),
+    ("field.readonly", "#191b23"),
+    ("field.readonly.border", "#272a35"),
+    ("combo.chevron", "#8b90a0"),
+    ("button", "#20232d"),
+    ("button.hot", "#2a2f3d"),
+    ("button.pressed", "#191b23"),
+    ("button.border", "#2e3240"),
+    ("button.bottom", "#272a35"),
+    ("button.text", "#f2f3f7"),
+    ("button.text.pressed", "#c9ccd6"),
+    ("button.default.border", "#b026ff"),
+    ("button.default.bottom", "#7c1fbd"),
+    ("button.disabled", "#191b23"),
+    ("button.disabled.border", "#272a35"),
+    ("button.accent", "#b026ff"),
+    ("button.accent.hot", "#c04dff"),
+    ("button.accent.pressed", "#9326d9"),
+    ("button.accent.bottom", "#7c1fbd"),
+    ("button.accent.text", "#ffffff"),
+    ("button.accent.text.pressed", "#f2d9ff"),
+    ("check", "#20232d"),
+    ("check.hot", "#2a2f3d"),
+    ("check.pressed", "#191b23"),
+    ("check.border", "#3a3f52"),
+    ("check.border.hot", "#b026ff"),
+    ("check.border.pressed", "#9326d9"),
+    ("check.on", "#b026ff"),
+    ("check.on.hot", "#c04dff"),
+    ("check.on.pressed", "#9326d9"),
+    ("check.mark", "#ffffff"),
+    ("tab", "#111217"),
+    ("tab.page", "#161821"),
+    ("tab.hot", "#20232d"),
+    ("group.line", "#2e3240"),
+    ("etch.shadow", "#111217"),
+    ("etch.light", "#2e3240"),
+    ("scroll.track", "#111217"),
+    ("scroll.corner", "#111217"),
+    ("scroll.thumb", "#3b4052"),
+    ("scroll.thumb.hot", "#4d5368"),
+    ("scroll.thumb.pressed", "#5e657d"),
+    ("selection", "#7c3aed"),
+    ("selection.text", "#ffffff"),
+    ("selection.muted", "#ddd0ff"),
+    ("selection.inactive", "#2a2140"),
+    ("selection.focus", "#19d3d1"),
+    ("link", "#19d3d1"),
+    ("accent", "#b026ff"),
+    ("focus.ring", "#19d3d1"),
+    ("progress.track", "#20232d"),
+    ("progress.bar", "#b026ff"),
+    ("meter.track", "#20232d"),
+    ("meter.edge", "#2e3240"),
+    ("meter.fill", "#19d3d1"),
+    ("pieces.have", "#b026ff"),
+    ("pieces.partial", "#c04dff"),
+    ("pieces.missing", "#3b4052"),
+    ("chip.web", "#164bff"),
+    ("chip.torrent", "#0e9f9e"),
+    ("chip.text", "#ffffff"),
+    ("caption", "#111217"),
+    ("caption.text", "#f2f3f7"),
+    ("caption.text.inactive", "#8b90a0"),
+    ("caption.hot", "#ffffff14"),
+    ("caption.pressed", "#ffffff0a"),
+    ("caption.close", "#e11d48"),
+    ("caption.close.text", "#ffffff"),
+    ("caption.inactive", "#111217"),
+    ("egui.panel", "#111217"),
+    ("egui.window", "#191b23"),
+    ("egui.window.border", "#2e3240"),
+    ("egui.text", "#f2f3f7"),
+    ("egui.selection.text", "#ffffff"),
+    ("egui.extreme", "#0b0c10"),
+    ("egui.faint", "#20232d"),
+    ("egui.widget", "#20232d"),
+    ("egui.widget.border", "#2e3240"),
+    ("drop-target.edge", "#b026ff"),
+];
+const DWNDO_LIGHT: &[(&str, &str)] = &[
+    ("window", "#f6f4fb"),
+    ("list", "#ffffff"),
+    ("list.frame", "#d9d3e6"),
+    ("grid", "#ece8f6"),
+    ("list.grid", "#e6e1f0"),
+    ("tree", "#f1eef8"),
+    ("tree.frame", "#d9d3e6"),
+    ("tree.lines", "#d9d3e6"),
+    ("tree.expander", "#6b6478"),
+    ("menubar", "#f1eef8"),
+    ("menubar.bottom", "#d9d3e6"),
+    ("menubar.line", "#d9d3e6"),
+    ("menubar.hot", "#7c3aed1f"),
+    ("menubar.open", "#ffffff"),
+    ("menu", "#ffffff"),
+    ("menu.item", "#ffffff"),
+    ("menu.hot", "#7c3aed14"),
+    ("menu.border", "#d9d3e6"),
+    ("menu.sep", "#e6e1f0"),
+    ("menu.text", "#17131f"),
+    ("menu.glyph", "#7c3aed"),
+    ("header", "#ece8f6"),
+    ("header.line", "#d9d3e6"),
+    ("header.sep", "#d9d3e6"),
+    ("table.line", "#e6e1f0"),
+    ("header.sorted", "#e3ddf1"),
+    ("header.sort-arrow", "#7c3aed"),
+    ("toolbar.line", "#d9d3e6"),
+    ("toolbar.line.light", "#ece8f6"),
+    ("toolbar.hot", "#ffffff"),
+    ("toolbar.hot.faint", "#7c3aed12"),
+    ("toolbar.pressed", "#e3ddf1"),
+    ("toolbar.hot.edge", "#7c3aed"),
+    ("toolbar.hot.border", "#7c3aed"),
+    ("toolbar.arrow", "#7c3aed"),
+    ("field", "#ffffff"),
+    ("field.border", "#d9d3e6"),
+    ("field.bottom", "#b9b3c9"),
+    ("button", "#ffffff"),
+    ("button.hot", "#f6f4fb"),
+    ("button.pressed", "#ece8f6"),
+    ("button.border", "#d9d3e6"),
+    ("button.bottom", "#c9c2d8"),
+    ("button.default.border", "#7c3aed"),
+    ("button.default.bottom", "#5b21b6"),
+    ("button.accent", "#7c3aed"),
+    ("button.accent.hot", "#8b4cf0"),
+    ("button.accent.pressed", "#6d28d9"),
+    ("button.accent.bottom", "#5b21b6"),
+    ("button.accent.text", "#ffffff"),
+    ("check", "#ffffff"),
+    ("check.hot", "#f6f4fb"),
+    ("check.pressed", "#ece8f6"),
+    ("check.border", "#b9b3c9"),
+    ("check.border.hot", "#7c3aed"),
+    ("check.on", "#7c3aed"),
+    ("check.mark", "#ffffff"),
+    ("tab", "#ece8f6"),
+    ("tab.page", "#ffffff"),
+    ("tab.hot", "#ffffff"),
+    ("group.line", "#d9d3e6"),
+    ("scroll.track", "#f6f4fb"),
+    ("scroll.corner", "#f6f4fb"),
+    ("scroll.thumb", "#b9b3c9"),
+    ("scroll.thumb.hot", "#a49dbb"),
+    ("scroll.thumb.pressed", "#8d85a6"),
+    ("selection", "#7c3aed"),
+    ("selection.text", "#ffffff"),
+    ("selection.muted", "#ddd0ff"),
+    ("selection.inactive", "#ddd0ff"),
+    ("selection.focus", "#0e7490"),
+    ("link", "#0e7490"),
+    ("accent", "#7c3aed"),
+    ("focus.ring", "#0e7490"),
+    ("progress.track", "#ece8f6"),
+    ("progress.bar", "#7c3aed"),
+    ("meter.track", "#ece8f6"),
+    ("meter.edge", "#d9d3e6"),
+    ("meter.fill", "#0e7490"),
+    ("chip.web", "#164bff"),
+    ("chip.torrent", "#0e7490"),
+    ("chip.text", "#ffffff"),
+    ("egui.panel", "#f6f4fb"),
+    ("egui.window", "#ffffff"),
+    ("egui.window.border", "#d9d3e6"),
+    ("egui.text", "#17131f"),
+    ("egui.widget", "#ffffff"),
+    ("egui.widget.border", "#d9d3e6"),
+];
+
+fn apply_roles(p: &mut Palette, roles: &[(&str, &str)]) {
+    for &(key, value) in roles {
+        let c = parse_hex(value).unwrap_or_else(|| panic!("theme colour {key}: {value}"));
+        assert!(p.set_role(key, c), "theme role {key}");
+    }
+}
+
+fn dwndo_theme() -> Theme {
+    let light = crate::derive::derive(&crate::derive::Seeds {
+        background: rgb(0xf6, 0xf4, 0xfb),
+        surface: rgb(0xff, 0xff, 0xff),
+        header: rgb(0xec, 0xe8, 0xf6),
+        text: rgb(0x17, 0x13, 0x1f),
+        accent: rgb(0x7c, 0x3a, 0xed),
+        selection: Some(rgb(0x7c, 0x3a, 0xed)),
+        error: rgb(0xc4, 0x2b, 0x4b),
+        warning: rgb(0x9a, 0x5b, 0x00),
+        success: rgb(0x0f, 0x7b, 0x4f),
     });
-    static HIGH_CONTRAST: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(|| {
-        crate::themefile::builtin(
-            "high-contrast",
-            include_str!("../assets/themes/high-contrast.toml"),
-        )
+    let dark = crate::derive::derive(&crate::derive::Seeds {
+        background: rgb(0x0b, 0x0c, 0x10),
+        surface: rgb(0x16, 0x18, 0x21),
+        header: rgb(0x19, 0x1b, 0x23),
+        text: rgb(0xf2, 0xf3, 0xf7),
+        accent: rgb(0xb0, 0x26, 0xff),
+        selection: Some(rgb(0x7c, 0x3a, 0xed)),
+        error: rgb(0xff, 0x5c, 0x7a),
+        warning: rgb(0xf5, 0xb8, 0x4c),
+        success: rgb(0x34, 0xd3, 0x99),
     });
-    // The style themes (#45): their era's look, the layout kept.
-    static METRO: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(|| {
-        crate::themefile::builtin("metro", include_str!("../assets/themes/metro.toml"))
+    let mut light = light;
+    let mut dark = dark;
+    apply_roles(&mut light, DWNDO_LIGHT);
+    apply_roles(&mut dark, DWNDO_DARK);
+    let mut metrics = Metrics::CLASSIC;
+    for (key, value) in [
+        ("radius", 8.0),
+        ("radius.button", 8.0),
+        ("radius.part", 6.0),
+        ("radius.check", 5.0),
+        ("radius.flyout", 10.0),
+        ("radius.menu-item", 6.0),
+        ("radius.egui", 8.0),
+        ("radius.popup", 10.0),
+        ("focus-line", 2.0),
+        ("list.row", 26.0),
+        ("list.header", 32.0),
+    ] {
+        assert!(metrics.set(key, value), "theme size {key}");
+    }
+    Theme {
+        id: Cow::Borrowed("dwndo"),
+        name: Cow::Borrowed("DWNDO"),
+        light,
+        dark,
+        metrics,
+        icons: IconStyle::Mono,
+        controls: DWNDO_CONTROLS,
+    }
+}
+
+fn high_contrast_theme() -> Theme {
+    let mut light = crate::derive::derive(&crate::derive::Seeds {
+        background: rgb(0xff, 0xff, 0xff),
+        surface: rgb(0xff, 0xff, 0xff),
+        header: rgb(0xff, 0xff, 0xff),
+        text: rgb(0x00, 0x00, 0x00),
+        accent: rgb(0x00, 0x00, 0x9f),
+        selection: Some(rgb(0x00, 0x00, 0x9f)),
+        error: rgb(0xa0, 0x00, 0x00),
+        warning: rgb(0x6b, 0x40, 0x00),
+        success: rgb(0x00, 0x5a, 0x00),
     });
-    static ADWAITA: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(|| {
-        crate::themefile::builtin("adwaita", include_str!("../assets/themes/adwaita.toml"))
+    let mut dark = crate::derive::derive(&crate::derive::Seeds {
+        background: rgb(0x00, 0x00, 0x00),
+        surface: rgb(0x00, 0x00, 0x00),
+        header: rgb(0x00, 0x00, 0x00),
+        text: rgb(0xff, 0xff, 0xff),
+        accent: rgb(0x1a, 0xeb, 0xff),
+        selection: Some(rgb(0x1a, 0xeb, 0xff)),
+        error: rgb(0xff, 0x80, 0x80),
+        warning: rgb(0xff, 0xff, 0x00),
+        success: rgb(0x3f, 0xf2, 0x3f),
     });
-    static BREEZE: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(|| {
-        crate::themefile::builtin("breeze", include_str!("../assets/themes/breeze.toml"))
-    });
-    static LUNA: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(|| {
-        crate::themefile::builtin("luna", include_str!("../assets/themes/luna.toml"))
-    });
-    static AERO: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(|| {
-        crate::themefile::builtin("aero", include_str!("../assets/themes/aero.toml"))
-    });
-    static AQUA: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(|| {
-        crate::themefile::builtin("aqua", include_str!("../assets/themes/aqua.toml"))
-    });
-    [
-        &DWNDO,
-        &CLASSIC,
-        &HIGH_CONTRAST,
-        &METRO,
-        &ADWAITA,
-        &BREEZE,
-        &LUNA,
-        &AERO,
-        &AQUA,
-    ]
+    crate::derive::strengthen(&mut light);
+    crate::derive::strengthen(&mut dark);
+    let mut metrics = Metrics::CLASSIC;
+    metrics.focus_line = 3.0;
+    Theme {
+        id: Cow::Borrowed("high-contrast"),
+        name: Cow::Borrowed("High contrast"),
+        light,
+        dark,
+        metrics,
+        icons: IconStyle::Mono,
+        controls: Controls::CLASSIC,
+    }
+}
+
+/// The default look: DWNDO's own colours and sizes.
+pub static DWNDO: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(dwndo_theme);
+
+/// Black and white with strong edges, for low vision.
+pub static HIGH_CONTRAST: std::sync::LazyLock<Theme> =
+    std::sync::LazyLock::new(high_contrast_theme);
+
+/// The built-in themes that don't change by themselves, the default first. Native follows the
+/// system and is made when chosen (`crate::native`).
+pub fn builtins() -> [&'static Theme; 3] {
+    [&DWNDO, &CLASSIC, &HIGH_CONTRAST]
 }
 
 /// `#rrggbb` or `#rrggbbaa` (the `#` optional, as Base16 writes them) as a colour.
@@ -807,138 +1049,26 @@ mod tests {
         }
     }
 
-    /// The style themes' keyboard focus ring is seen (WCAG 2.1 non-text contrast, 3:1) on the
-    /// window and on the boxes, light and dark, its transparency included. Classic keeps IDM's
-    /// dotted grey rectangle.
+    /// The slim core keeps DWNDO's default look, Classic and High contrast as code-built
+    /// themes; Native is made from the system's colours when chosen.
     #[test]
-    fn style_themes_focus_rings_are_seen() {
-        use crate::derive::contrast;
-        let over = |fg: Color32, bg: Color32| {
-            let a = fg.a() as f32 / 255.0;
-            // Color32 is premultiplied: its channels already carry the alpha.
-            let mix = |f: u8, b: u8| (f as f32 + b as f32 * (1.0 - a)).round().min(255.0) as u8;
-            Color32::from_rgb(
-                mix(fg.r(), bg.r()),
-                mix(fg.g(), bg.g()),
-                mix(fg.b(), bg.b()),
-            )
-        };
-        for t in builtins() {
-            if t.id == "classic" || t.id == "high-contrast" {
-                continue;
-            }
-            for p in [&t.light, &t.dark] {
-                for bg in [p.window, p.field] {
-                    let r = contrast(over(p.focus_ring, bg), bg);
-                    assert!(r >= 3.0, "{} {}: focus ring {r:.2} on {bg:?}", t.id, p.dark);
-                }
-            }
-        }
-    }
-
-    /// A theme shipped as a file reads without a warning.
-    #[test]
-    fn built_in_theme_files_read_cleanly() {
-        for (id, name, text) in [
-            (
-                "high-contrast",
-                "High contrast",
-                include_str!("../assets/themes/high-contrast.toml"),
-            ),
-            (
-                "metro",
-                "Metro",
-                include_str!("../assets/themes/metro.toml"),
-            ),
-            (
-                "adwaita",
-                "Adwaita",
-                include_str!("../assets/themes/adwaita.toml"),
-            ),
-            (
-                "breeze",
-                "Breeze",
-                include_str!("../assets/themes/breeze.toml"),
-            ),
-            ("luna", "Luna", include_str!("../assets/themes/luna.toml")),
-            ("aero", "Aero", include_str!("../assets/themes/aero.toml")),
-            ("aqua", "Aqua", include_str!("../assets/themes/aqua.toml")),
-        ] {
-            let v: serde_json::Value = toml::from_str(text).unwrap();
-            let l = crate::themefile::parse(id, &v, |_| {
-                Ok(crate::themefile::Loaded {
-                    theme: CLASSIC.clone(),
-                    warnings: Vec::new(),
-                })
-            })
-            .unwrap();
-            assert!(l.warnings.is_empty(), "{id}: {:?}", l.warnings);
-            assert_eq!(l.theme.name, name);
-            assert!(l.theme.dark.dark && !l.theme.light.dark);
-        }
-        let find = |id: &str| {
-            *builtins()
-                .iter()
-                .find(|t| t.id == id)
-                .unwrap_or_else(|| panic!("{id}"))
-        };
-        let metro = find("metro");
-        assert_eq!(metro.icon_set.as_deref(), Some("metro"));
-        assert_eq!(metro.controls.caption, CaptionLook::Metro);
-        assert_eq!(metro.metrics.control_radius, 0.0);
-        let adwaita = find("adwaita");
-        assert_eq!(adwaita.icon_set.as_deref(), Some("adwaita"));
-        assert_eq!(adwaita.controls.caption, CaptionLook::Adwaita);
-        assert_eq!(adwaita.controls.focus, FocusLook::Ring);
-        assert_eq!(adwaita.controls.check, CheckLook::Adwaita);
-        assert_eq!(adwaita.controls.field_focus, FieldFocus::Ring);
-        let breeze = find("breeze");
-        assert_eq!(breeze.icon_set.as_deref(), Some("breeze"));
-        assert_eq!(breeze.controls.caption, CaptionLook::Breeze);
-        assert_eq!(breeze.controls.focus, FocusLook::Frame);
-        assert_eq!(breeze.controls.check, CheckLook::Breeze);
-        assert_eq!(breeze.controls.button, ButtonLook::Breeze);
-        assert_eq!(breeze.controls.field_focus, FieldFocus::Border);
-        // The era themes: their own buttons, boxes, bars and title bars, and icon sets.
-        for (id, button, check, progress, caption) in [
-            (
-                "luna",
-                ButtonLook::Luna,
-                CheckLook::Luna,
-                ProgressLook::Blocks,
-                CaptionLook::Luna,
-            ),
-            (
-                "aero",
-                ButtonLook::Aero,
-                CheckLook::Aero,
-                ProgressLook::Gloss,
-                CaptionLook::Aero,
-            ),
-            (
-                "aqua",
-                ButtonLook::Aqua,
-                CheckLook::Aqua,
-                ProgressLook::Gloss,
-                CaptionLook::Aqua,
-            ),
-        ] {
-            let t = find(id);
-            assert_eq!(t.icon_set.as_deref(), Some(id));
-            assert_eq!(t.controls.button, button, "{id}");
-            assert_eq!(t.controls.check, check, "{id}");
-            assert_eq!(t.controls.progress, progress, "{id}");
-            assert_eq!(t.controls.caption, caption, "{id}");
-            // Their buttons shine: the gloss isn't the face.
-            for p in [&t.light, &t.dark] {
-                assert_ne!(p.gloss, p.button, "{id} {}", p.dark);
-            }
-        }
-        // Aqua's keyboard focus is a ring, as Mac OS X draws it; Luna's and Aero's Windows'
-        // dotted rectangle.
-        assert_eq!(find("aqua").controls.focus, FocusLook::Ring);
-        assert_eq!(find("luna").controls.focus, FocusLook::Dotted);
-        assert_eq!(find("aero").controls.focus, FocusLook::Dotted);
+    fn builtins_are_the_three_code_themes() {
+        let ids: Vec<&str> = builtins().iter().map(|t| t.id.as_ref()).collect();
+        assert_eq!(ids, ["dwndo", "classic", "high-contrast"]);
+        let dwndo = &*DWNDO;
+        assert_eq!(dwndo.name, "DWNDO");
+        assert_eq!(dwndo.icons, IconStyle::Mono);
+        assert_eq!(dwndo.controls.focus, FocusLook::Ring);
+        assert_eq!(dwndo.metrics.control_radius, 8.0);
+        assert_eq!(dwndo.metrics.list_row, 26.0);
+        assert_eq!(dwndo.light.accent, rgb(0x7c, 0x3a, 0xed));
+        assert_eq!(dwndo.dark.accent, rgb(0xb0, 0x26, 0xff));
+        let hc = &*HIGH_CONTRAST;
+        assert_eq!(hc.name, "High contrast");
+        assert_eq!(hc.metrics.focus_line, 3.0);
+        assert_eq!(hc.light.focus_ring, hc.light.accent);
+        assert_eq!(hc.dark.focus_ring, hc.dark.accent);
+        assert_eq!(CLASSIC.controls.focus, FocusLook::Dotted);
     }
 
     /// The classic look's dark secondary and error texts read on every dark surface they sit on

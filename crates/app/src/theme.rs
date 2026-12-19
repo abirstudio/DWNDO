@@ -7,7 +7,7 @@ use std::cell::Cell;
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use crate::palette::{CLASSIC, Metrics, Palette, Theme};
+use crate::palette::{CLASSIC, DWNDO, HIGH_CONTRAST, Metrics, Palette, Theme};
 
 static DARK: AtomicBool = AtomicBool::new(true);
 
@@ -22,8 +22,9 @@ pub fn dark() -> bool {
 //
 // Painters read colours and sizes hundreds of times a frame, from every window's thread: each
 // thread keeps a reference to the active theme and looks again only when the generation moved
-// (one atomic load per read, no lock, no allocation). A theme set from a file is leaked: it
-// lives as long as the program (a few KB per change), so a reference to it never dangles.
+// (one atomic load per read, no lock, no allocation). Native is made from the system's colours
+// on demand and leaked: it lives as long as the program (a few KB per system change), so a
+// reference to it never dangles.
 
 static ACTIVE: RwLock<&'static Theme> = RwLock::new(&CLASSIC);
 static GENERATION: AtomicU64 = AtomicU64::new(0);
@@ -75,83 +76,45 @@ pub fn set(theme: Theme) {
     GENERATION.fetch_add(1, Ordering::AcqRel);
 }
 
-/// Makes the theme with this id the active one: a built-in, or a file in the themes folder
-/// (`themefile`), or a theme file's path; Native is made from what the system says. A theme
-/// that can't be read leaves the classic look, logged. Returns what was skipped or went wrong.
+/// Makes the theme with this id the active one: DWNDO's default, Classic, High contrast, or
+/// Native (made from what the system says). An unknown id leaves DWNDO's look, logged. Returns
+/// what was skipped or went wrong.
 pub fn select(id: &str, ctx: &egui::Context) -> Vec<String> {
-    let id = id.to_owned();
-    // pywal's file is followed again only if this theme is made from it (`themefile::load_in`).
-    crate::themefile::forget_pywal();
-    *SELECTED.lock().unwrap_or_else(|e| e.into_inner()) = id.clone();
-    if id.is_empty() || id == CLASSIC.id {
-        set(CLASSIC.clone());
-        return Vec::new();
-    }
-    if id == "native" {
-        let system = crate::native::system(ctx);
-        *NATIVE_SEEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(system);
-        set(crate::native::theme(&system));
-        return Vec::new();
-    }
-    match load(&id) {
-        Ok(loaded) => {
-            for w in &loaded.warnings {
-                tracing::warn!("theme {id}: {w}");
-            }
-            set(loaded.theme);
-            loaded.warnings
+    match id.trim() {
+        "" | "dwndo" => {
+            set(DWNDO.clone());
+            Vec::new()
         }
-        Err(e) => {
-            tracing::warn!("theme {id}: {e}; the classic look instead");
+        "classic" => {
             set(CLASSIC.clone());
-            vec![e]
+            Vec::new()
+        }
+        "high-contrast" => {
+            set(HIGH_CONTRAST.clone());
+            Vec::new()
+        }
+        "native" => {
+            let system = crate::native::system(ctx);
+            *NATIVE_SEEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(system);
+            set(crate::native::theme(&system));
+            Vec::new()
+        }
+        other => {
+            let warning = format!("{other} is not a built-in theme; DWNDO's look instead");
+            tracing::warn!("theme {other}: unknown; DWNDO's look instead");
+            set(DWNDO.clone());
+            vec![warning]
         }
     }
 }
 
-/// A theme file's theme, by its id or its path.
-fn load(id: &str) -> Result<crate::themefile::Loaded, String> {
-    let path = std::path::Path::new(id);
-    if path.is_file() {
-        crate::themefile::load_file(path)
-    } else {
-        crate::themefile::load(id)
-    }
-}
-
-/// The id (or path) [`select`] was last given.
-static SELECTED: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
-
-/// While the theme is made from pywal's colours (#45): read again when `wal` wrote them anew,
-/// as it does for each new wallpaper. A file that doesn't read (half written as it was read)
-/// keeps the theme as it is, and is read again when it is next written. True when the theme
-/// changed (the caller applies it: `apply_theme`, `apply_mode`).
-pub fn follow_pywal() -> bool {
-    if !crate::themefile::pywal_changed() {
-        return false;
-    }
-    let id = SELECTED.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    match load(&id) {
-        Ok(loaded) => {
-            tracing::info!("theme {id}: pywal's colours changed, read again");
-            set(loaded.theme);
-            true
-        }
-        Err(e) => {
-            tracing::warn!("theme {id}: {e}; the theme kept until pywal's file is written again");
-            crate::themefile::pywal_seen();
-            false
-        }
-    }
-}
-
-/// The theme to start with: `DWNDO_THEME` (tests and screenshots: an id or a theme file's path),
-/// else the setting.
-pub fn startup_id(setting: &str) -> String {
+/// The theme to start with: `DWNDO_THEME` (tests and screenshots, a built-in id) or DWNDO's own
+/// look.
+pub fn startup_id() -> String {
     std::env::var("DWNDO_THEME")
         .ok()
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| setting.to_owned())
+        .unwrap_or_else(|| "dwndo".to_owned())
 }
 
 /// What the system said when Native was last made.

@@ -114,7 +114,6 @@ pub fn monitor_main(m: MonitorArgs) -> eframe::Result {
     // start. OpenGL when the app's Direct3D failed or is still starting (this report may be about
     // it); only the app's own start is watched.
     let mut plan = crate::renderer::plan(
-        settings.renderer,
         crate::renderer::overridden(&[]).as_deref(),
         crate::renderer::suspect(),
     );
@@ -122,7 +121,7 @@ pub fn monitor_main(m: MonitorArgs) -> eframe::Result {
     let data = m.data.clone();
     crate::renderer::run("dwndo-crash", &plan, options, move |cc| {
         crate::scale::start(&cc.egui_ctx, zoom);
-        crate::theme::select(&crate::theme::startup_id(&settings.theme), &cc.egui_ctx);
+        crate::theme::select(&crate::theme::startup_id(), &cc.egui_ctx);
         crate::theme::apply(&cc.egui_ctx);
         crate::theme::language_fonts(&cc.egui_ctx);
         crate::theme::update(
