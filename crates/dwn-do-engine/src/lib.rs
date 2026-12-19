@@ -3,9 +3,9 @@
 //! DWNDO-owned code: the plan (which byte ranges), the workers (one per range), the state
 //! (what is written where, the speed, the status) and the events the shell listens to.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -22,6 +22,8 @@ use url::Url;
 const CHUNK: u64 = 256 * 1024;
 /// How often the speed and a progress event are measured.
 const METER_EVERY: std::time::Duration = std::time::Duration::from_millis(250);
+/// How many downloads run at once unless the app says otherwise.
+const DEFAULT_ACTIVE: usize = 3;
 
 /// Why a download could not be done.
 #[derive(Debug, thiserror::Error)]
@@ -100,11 +102,50 @@ impl Shared {
     }
 }
 
-/// The downloads of one app, and the events they produce.
-pub struct Engine {
+/// The downloads of one app: what exists, what waits, and how many run.
+struct Downloads {
+    by_id: HashMap<DownloadId, Arc<Shared>>,
+    /// The queued ids, oldest first.
+    waiting: VecDeque<DownloadId>,
+    /// How many run now.
+    active: usize,
+}
+
+/// What the engine and its running downloads share.
+struct Inner {
     transport: Transport,
     events: mpsc::UnboundedSender<DownloadEvent>,
-    downloads: Mutex<HashMap<DownloadId, Arc<Shared>>>,
+    /// How many downloads may run at once.
+    max_active: AtomicUsize,
+    state: Mutex<Downloads>,
+}
+
+impl Inner {
+    /// Start waiting downloads while a slot is free.
+    fn pump(self: &Arc<Self>) {
+        let mut st = self.state.lock().unwrap();
+        let max = self.max_active.load(Ordering::SeqCst);
+        while st.active < max {
+            let Some(id) = st.waiting.pop_front() else {
+                break;
+            };
+            let Some(shared) = st.by_id.get(&id).cloned() else {
+                continue;
+            };
+            st.active += 1;
+            let inner = self.clone();
+            tokio::spawn(async move {
+                run(inner.clone(), shared).await;
+                inner.state.lock().unwrap().active -= 1;
+                inner.pump();
+            });
+        }
+    }
+}
+
+/// The downloads of one app, and the events they produce.
+pub struct Engine {
+    inner: Arc<Inner>,
     next_id: AtomicU64,
 }
 
@@ -112,15 +153,34 @@ impl Engine {
     /// A new engine and the events it will send.
     pub fn new(transport: Transport) -> (Engine, mpsc::UnboundedReceiver<DownloadEvent>) {
         let (events, incoming) = mpsc::unbounded_channel();
+        let inner = Arc::new(Inner {
+            transport,
+            events,
+            max_active: AtomicUsize::new(DEFAULT_ACTIVE),
+            state: Mutex::new(Downloads {
+                by_id: HashMap::new(),
+                waiting: VecDeque::new(),
+                active: 0,
+            }),
+        });
         (
             Engine {
-                transport,
-                events,
-                downloads: Mutex::new(HashMap::new()),
+                inner,
                 next_id: AtomicU64::new(0),
             },
             incoming,
         )
+    }
+
+    /// How many downloads may run at once; the rest wait in order.
+    pub fn set_max_active(&self, n: usize) {
+        self.inner.max_active.store(n.max(1), Ordering::SeqCst);
+        self.inner.pump();
+    }
+
+    /// How many may run at once.
+    pub fn max_active(&self) -> usize {
+        self.inner.max_active.load(Ordering::SeqCst)
     }
 
     /// Add a download and start it at once.
@@ -174,28 +234,41 @@ impl Engine {
                 done: 0,
             }),
         });
-        self.downloads.lock().unwrap().insert(id, shared.clone());
-        let _ = self.events.send(DownloadEvent::Added { id });
-        self.spawn(shared);
+        {
+            let mut st = self.inner.state.lock().unwrap();
+            st.by_id.insert(id, shared);
+            st.waiting.push_back(id);
+        }
+        let _ = self.inner.events.send(DownloadEvent::Added { id });
+        // It starts now if a slot is free, else when one is.
+        self.inner.pump();
         id
-    }
-
-    fn spawn(&self, shared: Arc<Shared>) {
-        let transport = self.transport.clone();
-        let events = self.events.clone();
-        tokio::spawn(async move { run(transport, events, shared).await });
     }
 
     /// Stop a download; what is written stays for a later [`Self::resume`].
     pub fn pause(&self, id: DownloadId) {
-        if let Some(shared) = self.downloads.lock().unwrap().get(&id).cloned() {
+        let shared = {
+            let mut st = self.inner.state.lock().unwrap();
+            let was_waiting = st.waiting.contains(&id);
+            st.waiting.retain(|x| *x != id);
+            let shared = st.by_id.get(&id).cloned();
+            // A waiting one never runs, so nothing else would mark it paused.
+            if was_waiting && let Some(shared) = &shared {
+                let mut d = shared.state.lock().unwrap();
+                if d.status == Status::Queued {
+                    d.status = Status::Paused;
+                }
+            }
+            shared
+        };
+        if let Some(shared) = shared {
             shared.cancel.lock().unwrap().cancel();
         }
     }
 
-    /// Continue a paused download from where it stopped.
+    /// Continue a paused download from where it stopped (it waits for a slot).
     pub fn resume(&self, id: DownloadId) {
-        let shared = self.downloads.lock().unwrap().get(&id).cloned();
+        let shared = self.inner.state.lock().unwrap().by_id.get(&id).cloned();
         let Some(shared) = shared else { return };
         {
             let mut st = shared.state.lock().unwrap();
@@ -206,19 +279,30 @@ impl Engine {
             st.error = None;
         }
         *shared.cancel.lock().unwrap() = CancellationToken::new();
-        self.spawn(shared);
+        {
+            let mut st = self.inner.state.lock().unwrap();
+            if !st.waiting.contains(&id) {
+                st.waiting.push_back(id);
+            }
+        }
+        self.inner.pump();
     }
 
     /// Take it off the list (its file stays). Returns whether it was there.
     pub fn remove(&self, id: DownloadId) -> bool {
-        let shared = self.downloads.lock().unwrap().remove(&id);
+        let shared = {
+            let mut st = self.inner.state.lock().unwrap();
+            st.waiting.retain(|x| *x != id);
+            st.by_id.remove(&id)
+        };
         match shared {
             Some(shared) => {
                 shared.cancel.lock().unwrap().cancel();
-                let _ = self.events.send(DownloadEvent::Removed {
+                let _ = self.inner.events.send(DownloadEvent::Removed {
                     id,
                     file_deleted: false,
                 });
+                self.inner.pump();
                 true
             }
             None => false,
@@ -228,8 +312,9 @@ impl Engine {
 
 impl DownloadList for Engine {
     fn downloads(&self) -> Vec<Download> {
-        let map = self.downloads.lock().unwrap();
-        let mut all: Vec<Download> = map
+        let st = self.inner.state.lock().unwrap();
+        let mut all: Vec<Download> = st
+            .by_id
             .values()
             .map(|s| s.state.lock().unwrap().clone())
             .collect();
@@ -238,9 +323,11 @@ impl DownloadList for Engine {
     }
 
     fn download(&self, id: DownloadId) -> Option<Download> {
-        self.downloads
+        self.inner
+            .state
             .lock()
             .unwrap()
+            .by_id
             .get(&id)
             .map(|s| s.state.lock().unwrap().clone())
     }
@@ -279,13 +366,9 @@ impl DownloadActions for Engine {
     }
 }
 
-async fn run(
-    transport: Transport,
-    events: mpsc::UnboundedSender<DownloadEvent>,
-    shared: Arc<Shared>,
-) {
+async fn run(inner: Arc<Inner>, shared: Arc<Shared>) {
     let id = shared.id();
-    let result = drive(&transport, &events, &shared).await;
+    let result = drive(&inner.transport, &inner.events, &shared).await;
     let mut st = shared.state.lock().unwrap();
     st.speed = 0.0;
     for s in &mut st.segments {
@@ -296,7 +379,7 @@ async fn run(
         st.status = Status::Paused;
         drop(st);
         save_resume(&shared);
-        let _ = events.send(DownloadEvent::Paused { id });
+        let _ = inner.events.send(DownloadEvent::Paused { id });
         return;
     }
     match result {
@@ -311,7 +394,7 @@ async fn run(
                 .lock()
                 .unwrap()
                 .map_or(0.0, |t| t.elapsed().as_secs_f64());
-            let _ = events.send(DownloadEvent::Completed {
+            let _ = inner.events.send(DownloadEvent::Completed {
                 id,
                 path: shared.file.clone(),
                 size,
@@ -324,7 +407,7 @@ async fn run(
             st.error = Some(error.clone());
             drop(st);
             save_resume(&shared);
-            let _ = events.send(DownloadEvent::Failed { id, error });
+            let _ = inner.events.send(DownloadEvent::Failed { id, error });
         }
     }
 }

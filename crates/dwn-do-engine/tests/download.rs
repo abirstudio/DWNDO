@@ -174,6 +174,94 @@ async fn a_restart_continues_from_the_saved_state() {
 }
 
 #[tokio::test]
+async fn only_the_allowed_number_run_at_once() {
+    let lab = LabServer::start(Config::default()).await.unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let (engine, mut events) = start_engine();
+    engine.set_max_active(1);
+    assert_eq!(engine.max_active(), 1);
+    let job = |name: &str, seed: u64| Job {
+        url: lab
+            .url(&format!("/gen/1M/{name}?seed={seed}&rate=256K"))
+            .parse()
+            .unwrap(),
+        folder: dir.path().to_owned(),
+        name: Some(name.into()),
+        connections: 2,
+    };
+    let a = engine.add(job("a.bin", 1));
+    let b = engine.add(job("b.bin", 2));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(engine.download(a).unwrap().status, Status::Downloading);
+    assert_eq!(
+        engine.download(b).unwrap().status,
+        Status::Queued,
+        "it waits"
+    );
+    // Pausing the running one frees the slot for the waiting one.
+    engine.pause(a);
+    next_until(
+        &mut events,
+        |e| matches!(e, DownloadEvent::Paused { id } if *id == a),
+    )
+    .await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(engine.download(b).unwrap().status, Status::Downloading);
+    next_until(
+        &mut events,
+        |e| matches!(e, DownloadEvent::Completed { id, .. } if *id == b),
+    )
+    .await;
+    // And the paused one goes back in line when continued.
+    engine.resume(a);
+    next_until(
+        &mut events,
+        |e| matches!(e, DownloadEvent::Completed { id, .. } if *id == a),
+    )
+    .await;
+    assert_eq!(
+        std::fs::read(dir.path().join("a.bin")).unwrap(),
+        filled(1, 1024 * 1024)
+    );
+    assert_eq!(
+        std::fs::read(dir.path().join("b.bin")).unwrap(),
+        filled(2, 1024 * 1024)
+    );
+}
+
+#[tokio::test]
+async fn a_waiting_download_paused_never_starts() {
+    let lab = LabServer::start(Config::default()).await.unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let (engine, mut events) = start_engine();
+    engine.set_max_active(1);
+    let job = |name: &str, seed: u64| Job {
+        url: lab
+            .url(&format!("/gen/1M/{name}?seed={seed}&rate=512K"))
+            .parse()
+            .unwrap(),
+        folder: dir.path().to_owned(),
+        name: Some(name.into()),
+        connections: 2,
+    };
+    let a = engine.add(job("a.bin", 1));
+    let b = engine.add(job("b.bin", 2));
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    engine.pause(b);
+    next_until(
+        &mut events,
+        |e| matches!(e, DownloadEvent::Completed { id, .. } if *id == a),
+    )
+    .await;
+    assert_eq!(
+        engine.download(b).unwrap().status,
+        Status::Paused,
+        "it never took the slot"
+    );
+    assert!(!dir.path().join("b.bin").exists());
+}
+
+#[tokio::test]
 async fn a_missing_file_fails() {
     let lab = LabServer::start(Config::default()).await.unwrap();
     let url: Url = lab.url("/nothing/here.bin").parse().unwrap();
