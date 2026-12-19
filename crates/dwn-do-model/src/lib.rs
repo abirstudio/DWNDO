@@ -113,6 +113,9 @@ pub struct Download {
     pub description: String,
     /// Why it failed, for `Status::Error`.
     pub error: Option<String>,
+    /// Seconds since it started; not saved (the engine knows it).
+    #[serde(skip)]
+    pub elapsed: f64,
 }
 
 impl Download {
@@ -176,6 +179,7 @@ impl Download {
             ],
             description: String::new(),
             error: None,
+            elapsed: 0.0,
         }
     }
 }
@@ -274,6 +278,7 @@ mod tests {
             ],
             description: String::new(),
             error: None,
+            elapsed: 0.0,
         };
         assert_eq!(d.remaining(), Some(600));
         assert!((d.fraction() - 0.4).abs() < 1e-6);

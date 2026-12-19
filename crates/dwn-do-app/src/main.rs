@@ -113,6 +113,12 @@ fn main() -> eframe::Result {
         renderer: eframe::Renderer::Wgpu,
         viewport: egui::ViewportBuilder::default()
             .with_title("DWNDO")
+            .with_icon(
+                eframe::icon_data::from_png_bytes(include_bytes!(
+                    "../../app/assets/icons/app/dwndo-128.png"
+                ))
+                .expect("the DWNDO icon is a PNG"),
+            )
             .with_inner_size(size)
             .with_min_inner_size([900.0, 600.0])
             .with_decorations(false)

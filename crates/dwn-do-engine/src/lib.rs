@@ -63,6 +63,8 @@ struct Shared {
     state: Mutex<Download>,
     cancel: Mutex<CancellationToken>,
     meter: Mutex<Meter>,
+    /// One meter per segment, for each connection's own speed.
+    segment_meters: Mutex<Vec<Meter>>,
 }
 
 impl Shared {
@@ -82,7 +84,17 @@ impl Shared {
         if let Some(s) = st.segments.get_mut(index) {
             s.done += written;
             s.active = !s.complete();
-            s.speed = 0.0;
+        }
+        // Each connection's own speed, on the same beat.
+        let mut meters = self.segment_meters.lock().unwrap();
+        if let Some(m) = meters.get_mut(index)
+            && m.at.elapsed() >= METER_EVERY
+        {
+            let secs = m.at.elapsed().as_secs_f64();
+            let done = st.segments[index].done;
+            st.segments[index].speed = done.saturating_sub(m.done) as f64 / secs;
+            m.at = Instant::now();
+            m.done = done;
         }
         let mut meter = self.meter.lock().unwrap();
         if meter.at.elapsed() < METER_EVERY {
@@ -217,6 +229,7 @@ impl Engine {
             segments: Vec::new(),
             description: String::new(),
             error: None,
+            elapsed: 0.0,
         };
         // An unfinished download of this address at this path continues where it stopped,
         // even after the app restarted.
@@ -239,6 +252,7 @@ impl Engine {
                 at: Instant::now(),
                 done: 0,
             }),
+            segment_meters: Mutex::new(Vec::new()),
         });
         {
             let mut st = self.inner.state.lock().unwrap();
@@ -319,11 +333,7 @@ impl Engine {
 impl DownloadList for Engine {
     fn downloads(&self) -> Vec<Download> {
         let st = self.inner.state.lock().unwrap();
-        let mut all: Vec<Download> = st
-            .by_id
-            .values()
-            .map(|s| s.state.lock().unwrap().clone())
-            .collect();
+        let mut all: Vec<Download> = st.by_id.values().map(|s| shown(s)).collect();
         all.sort_by_key(|d| d.id);
         all
     }
@@ -335,7 +345,7 @@ impl DownloadList for Engine {
             .unwrap()
             .by_id
             .get(&id)
-            .map(|s| s.state.lock().unwrap().clone())
+            .map(|s| shown(s))
     }
 
     fn count(&self, status: Status) -> usize {
@@ -370,6 +380,17 @@ impl DownloadActions for Engine {
     fn remove(&mut self, id: DownloadId) -> bool {
         Engine::remove(self, id)
     }
+}
+
+/// One download as the app sees it, with how long it has run.
+fn shown(shared: &Shared) -> Download {
+    let mut d = shared.state.lock().unwrap().clone();
+    d.elapsed = shared
+        .started
+        .lock()
+        .unwrap()
+        .map_or(0.0, |t| t.elapsed().as_secs_f64());
+    d
 }
 
 async fn run(inner: Arc<Inner>, shared: Arc<Shared>) {
@@ -478,6 +499,17 @@ async fn drive(
             at: Instant::now(),
             done: st.downloaded,
         };
+        let n = st.segments.len();
+        drop(st);
+        let mut meters = shared.segment_meters.lock().unwrap();
+        if meters.len() != n {
+            *meters = (0..n)
+                .map(|_| Meter {
+                    at: Instant::now(),
+                    done: 0,
+                })
+                .collect();
+        }
     }
     let _ = events.send(DownloadEvent::Started { id: shared.id() });
     if size == 0 {

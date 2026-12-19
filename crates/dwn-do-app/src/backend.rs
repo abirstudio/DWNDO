@@ -197,7 +197,7 @@ fn view(d: &Saved) -> View {
                 speed: s.speed,
             })
             .collect(),
-        elapsed: 0.0,
+        elapsed: d.elapsed,
         error: d.error.clone(),
         jitter_seed: 0,
     }

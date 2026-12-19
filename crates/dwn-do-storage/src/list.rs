@@ -161,6 +161,7 @@ impl LegacyItem {
             segments: Vec::new(),
             description: self.description,
             error: self.error,
+            elapsed: 0.0,
         })
         .filter(|d| !d.url.is_empty())
         .map(|mut d| {

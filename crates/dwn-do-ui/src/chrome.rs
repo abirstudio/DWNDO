@@ -41,14 +41,6 @@ pub fn title_bar(app: &App, ui: &mut Ui, rect: Rect) {
         fonts::font(13.0, Weight::Bold),
         p.text,
     );
-    paint::text(
-        &painter,
-        pos2(mark.right() + 62.0, rect.center().y),
-        Align2::LEFT_CENTER,
-        "shell prototype",
-        fonts::font(9.5, Weight::Medium),
-        p.text_muted,
-    );
 
     // Caption buttons, 44x32 each.
     let close = Rect::from_min_size(
@@ -169,7 +161,7 @@ pub fn sidebar(app: &mut App, ui: &mut Ui, rect: Rect) {
     let active_n = app.backend.count(Status::Downloading);
     let top = [
         (Nav::Downloads, "Downloads", Icon::Download, Some(active_n)),
-        (Nav::Queues, "Queues", Icon::Queues, Some(3)),
+        (Nav::Queues, "Queues", Icon::Queues, None),
         (Nav::Scheduled, "Scheduled", Icon::Calendar, None),
         (Nav::History, "History", Icon::History, None),
     ];

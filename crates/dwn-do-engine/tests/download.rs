@@ -268,6 +268,38 @@ async fn a_waiting_download_paused_never_starts() {
 }
 
 #[tokio::test]
+async fn each_connection_shows_its_speed_and_the_elapsed_time() {
+    let lab = LabServer::start(Config::default()).await.unwrap();
+    let url: Url = lab
+        .url("/gen/1M/s.bin?seed=3&range_rate=64K")
+        .parse()
+        .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let (engine, _events) = start_engine();
+    let id = engine.add(Job {
+        url,
+        folder: dir.path().to_owned(),
+        name: Some("s.bin".into()),
+        connections: 2,
+    });
+    let mut seen = false;
+    for _ in 0..300 {
+        if let Some(d) = engine.download(id) {
+            if d.segments.iter().any(|s| s.speed > 0.0) {
+                assert!(d.elapsed > 0.0, "the elapsed time is filled");
+                seen = true;
+                break;
+            }
+            if d.status.is_finished() {
+                break;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(seen, "a connection's own speed was measured");
+}
+
+#[tokio::test]
 async fn a_missing_file_fails() {
     let lab = LabServer::start(Config::default()).await.unwrap();
     let url: Url = lab.url("/nothing/here.bin").parse().unwrap();
