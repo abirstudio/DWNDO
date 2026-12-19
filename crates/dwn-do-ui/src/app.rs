@@ -345,7 +345,7 @@ impl App {
         let panel = Rect::from_center_size(screen.center(), vec2(440.0, 148.0));
         let mut submit = false;
         let mut cancel = false;
-        egui::Area::new(Id::unique("add-url"))
+        egui::Area::new(Id::unique("add-url-dialog"))
             .order(egui::Order::Foreground)
             .fixed_pos(screen.min)
             .show(ctx, |ui| {
@@ -542,6 +542,13 @@ impl eframe::App for App {
     }
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        self.shell(ui);
+    }
+}
+
+impl App {
+    /// One frame of the shell, without eframe: the app's whole window.
+    pub fn shell(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         let now = Instant::now();
         let dt = now.duration_since(self.last_tick).as_secs_f64();
@@ -724,5 +731,67 @@ fn resize_handles(ui: &mut Ui, screen: Rect, maximized: bool) {
         if resp.is_pointer_button_down_on() && ctx.input(|i| i.pointer.any_pressed()) {
             ctx.send_viewport_cmd(ViewportCommand::BeginResize(direction));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One frame of the whole shell as the window draws it, over the demo backend: egui's id
+    /// and layer asserts run here (a dialog over the list, for instance).
+    fn frame(app: &mut App) {
+        let ctx = egui::Context::default();
+        crate::fonts::install(&ctx);
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1100.0, 700.0))),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| app.shell(ui));
+        // Nothing draws the frame here: the texture deltas are dropped on purpose.
+        out.textures_delta.clear();
+    }
+
+    #[test]
+    fn the_add_url_dialog_draws_over_the_list() {
+        let ctx = egui::Context::default();
+        let mut app = App::with_backend(
+            &ctx,
+            Instant::now(),
+            Mode::Dark,
+            false,
+            None,
+            true,
+            Box::new(Model::new()),
+        );
+        app.open_add_url();
+        frame(&mut app);
+        assert!(app.add_url.is_some(), "still open after a frame");
+        app.add_url.as_mut().unwrap().text = "https://example.com/a.zip".into();
+        assert!(
+            app.submit_add_url(),
+            "a valid address is added and closes it"
+        );
+        frame(&mut app);
+    }
+
+    #[test]
+    fn a_bad_address_keeps_the_dialog_open_with_the_reason() {
+        let ctx = egui::Context::default();
+        let mut app = App::with_backend(
+            &ctx,
+            Instant::now(),
+            Mode::Dark,
+            false,
+            None,
+            true,
+            Box::new(Model::new()),
+        );
+        app.open_add_url();
+        app.add_url.as_mut().unwrap().text = "stray".into();
+        assert!(!app.submit_add_url());
+        let state = app.add_url.as_ref().unwrap();
+        assert!(state.error.is_some());
+        assert!(state.focus, "the field is focused to try again");
     }
 }
