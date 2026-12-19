@@ -7,7 +7,9 @@
 pub mod atomic;
 pub mod list;
 pub mod resume;
+pub mod settings;
 
 pub use atomic::write_atomic;
 pub use list::{Loaded, SavedList, StorageError, load, save};
 pub use resume::{ResumeState, resume_path};
+pub use settings::Settings;

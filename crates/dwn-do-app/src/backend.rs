@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use dwn_do_engine::{Engine, Job};
 use dwn_do_model::backend::DownloadList;
 use dwn_do_model::{Download as Saved, DownloadEvent, DownloadId, Status as SavedStatus};
-use dwn_do_storage::{ResumeState, SavedList};
+use dwn_do_storage::{ResumeState, SavedList, Settings};
 use dwn_do_transport::Transport;
 use dwn_do_ui::backend::ShellBackend;
 use dwn_do_ui::model::{Download as View, Kind, Segment as ViewSegment, Status as ViewStatus};
@@ -18,8 +18,6 @@ use dwn_do_ui::model::{Download as View, Kind, Segment as ViewSegment, Status as
 const HISTORY: usize = 28;
 /// How often a changed list is written while the app runs.
 const SAVE_EVERY: Duration = Duration::from_secs(5);
-/// Connections a new download starts with.
-const DEFAULT_CONNECTIONS: usize = 8;
 
 /// The shell's backend for the real app.
 pub struct RealBackend {
@@ -32,18 +30,31 @@ pub struct RealBackend {
     path: PathBuf,
     /// Where new downloads go.
     folder: PathBuf,
+    /// The settings in force.
+    settings: Settings,
+    /// Where they are saved.
+    settings_path: PathBuf,
     last_save: Instant,
     dirty: bool,
 }
 
 impl RealBackend {
     /// Open the saved list and continue what it left unfinished (the engine's resume state
-    /// beside each file decides from where). New downloads go to `folder`.
-    pub fn open(path: PathBuf, folder: PathBuf) -> Self {
+    /// beside each file decides from where). New downloads go to the settings' folder, or to
+    /// `default_folder` when they name none.
+    pub fn open(path: PathBuf, default_folder: PathBuf) -> Self {
         let (engine, events) = Engine::new(Transport::new().expect("the HTTP transport starts"));
+        let settings_path = path.with_file_name("settings.json");
+        let has_settings = settings_path.exists();
+        let mut settings = Settings::load(&settings_path);
         let mut kept = Vec::new();
         match dwn_do_storage::load(&path) {
             Ok(loaded) => {
+                // The old settings lived inside the old list: read them once.
+                if !has_settings && let Some(blob) = &loaded.settings {
+                    settings = Settings::from_legacy(blob);
+                    let _ = settings.save(&settings_path);
+                }
                 for item in loaded.list.items {
                     match item.status {
                         SavedStatus::Complete | SavedStatus::Error => kept.push(item),
@@ -62,6 +73,8 @@ impl RealBackend {
             }
             Err(e) => eprintln!("dwndo: the saved list was not read ({e}); starting empty"),
         }
+        engine.set_max_active(settings.max_active);
+        let folder = settings.download_dir.clone().unwrap_or(default_folder);
         Self {
             engine,
             events,
@@ -69,9 +82,16 @@ impl RealBackend {
             history: Vec::new(),
             path,
             folder,
+            settings,
+            settings_path,
             last_save: Instant::now(),
             dirty: false,
         }
+    }
+
+    /// The settings in force.
+    pub fn settings(&self) -> &Settings {
+        &self.settings
     }
 
     /// Every download: the running ones and the kept ones, in id order.
@@ -246,7 +266,7 @@ impl ShellBackend for RealBackend {
             url,
             folder: self.folder.clone(),
             name: None,
-            connections: DEFAULT_CONNECTIONS,
+            connections: self.settings.max_connections as usize,
         });
         self.dirty = true;
         Ok(())
@@ -326,6 +346,43 @@ mod tests {
         let mut want = vec![0u8; 32 * 1024];
         mdm_labserver::content::fill(3, 0, &mut want);
         assert_eq!(file, want);
+    }
+
+    #[tokio::test]
+    async fn the_settings_decide_the_folder_and_the_connections() {
+        let lab = mdm_labserver::LabServer::start(mdm_labserver::Config::default())
+            .await
+            .unwrap();
+        let url = lab.url("/gen/32K/z.bin?seed=6");
+        let dir = tempfile::tempdir().unwrap();
+        let into = dir.path().join("into");
+        std::fs::create_dir_all(&into).unwrap();
+        let path = dir.path().join("downloads.json");
+        Settings {
+            download_dir: Some(into.clone()),
+            max_active: 1,
+            max_connections: 2,
+            ..Settings::default()
+        }
+        .save(&path.with_file_name("settings.json"))
+        .unwrap();
+        let mut backend = RealBackend::open(path, dir.path().to_owned());
+        assert_eq!(backend.settings().max_active, 1);
+        backend.add(&url).unwrap();
+        assert_eq!(
+            backend.rows()[0].connections,
+            2,
+            "the settings' connections"
+        );
+        for _ in 0..200 {
+            backend.advance(0.05);
+            if backend.count(ViewStatus::Done) == 1 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert!(into.join("z.bin").exists(), "saved in the settings' folder");
+        assert!(!dir.path().join("z.bin").exists());
     }
 
     #[tokio::test]
