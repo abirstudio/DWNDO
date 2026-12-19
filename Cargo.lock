@@ -1604,10 +1604,35 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
+name = "dwn-do-engine"
+version = "0.1.0"
+dependencies = [
+ "dwn-do-model",
+ "dwn-do-transport",
+ "mdm-labserver",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "url",
+]
+
+[[package]]
 name = "dwn-do-model"
 version = "0.1.0"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "dwn-do-transport"
+version = "0.1.0"
+dependencies = [
+ "mdm-labserver",
+ "reqwest 0.13.5",
+ "thiserror 2.0.21",
+ "tokio",
+ "url",
 ]
 
 [[package]]

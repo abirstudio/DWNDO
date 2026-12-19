@@ -1,0 +1,494 @@
+//! DWNDO's download engine: one download, split over connections, over the transport.
+//!
+//! DWNDO-owned code: the plan (which byte ranges), the workers (one per range), the state
+//! (what is written where, the speed, the status) and the events the shell listens to.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+use dwn_do_model::backend::{DownloadActions, DownloadList};
+use dwn_do_model::{Download, DownloadEvent, DownloadId, Segment, Speed, Status};
+use dwn_do_transport::Transport;
+use tokio::io::{AsyncSeekExt, AsyncWriteExt, SeekFrom};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+use url::Url;
+
+/// Bytes asked for in one range request.
+const CHUNK: u64 = 256 * 1024;
+/// How often the speed and a progress event are measured.
+const METER_EVERY: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// Why a download could not be done.
+#[derive(Debug, thiserror::Error)]
+pub enum EngineError {
+    #[error(transparent)]
+    Transport(#[from] dwn_do_transport::TransportError),
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+    #[error("the server ignored the byte range")]
+    RangeIgnored,
+    #[error("the download ended with {0} of {1} bytes")]
+    Incomplete(u64, u64),
+}
+
+/// What to download and where.
+#[derive(Clone, Debug)]
+pub struct Job {
+    pub url: Url,
+    pub folder: PathBuf,
+    /// The file's name; else the address's last part.
+    pub name: Option<String>,
+    /// Connections to use when the server takes byte ranges.
+    pub connections: usize,
+}
+
+/// The speed measurement: when it was last taken, and the bytes written then.
+struct Meter {
+    at: Instant,
+    done: u64,
+}
+
+struct Shared {
+    url: Url,
+    file: PathBuf,
+    connections: usize,
+    started: Mutex<Option<Instant>>,
+    state: Mutex<Download>,
+    cancel: Mutex<CancellationToken>,
+    meter: Mutex<Meter>,
+}
+
+impl Shared {
+    fn id(&self) -> DownloadId {
+        self.state.lock().unwrap().id
+    }
+
+    fn cancelled(&self) -> bool {
+        self.cancel.lock().unwrap().is_cancelled()
+    }
+
+    /// Count `written` bytes into the segment `index`, and send a progress event when the
+    /// measurement is due.
+    fn note(&self, index: usize, written: u64, events: &mpsc::UnboundedSender<DownloadEvent>) {
+        let mut st = self.state.lock().unwrap();
+        st.downloaded += written;
+        if let Some(s) = st.segments.get_mut(index) {
+            s.done += written;
+            s.active = !s.complete();
+            s.speed = 0.0;
+        }
+        let mut meter = self.meter.lock().unwrap();
+        if meter.at.elapsed() < METER_EVERY {
+            return;
+        }
+        let secs = meter.at.elapsed().as_secs_f64();
+        st.speed = (st.downloaded - meter.done) as f64 / secs;
+        meter.at = Instant::now();
+        meter.done = st.downloaded;
+        let _ = events.send(DownloadEvent::Progress {
+            id: st.id,
+            downloaded: st.downloaded,
+            size: st.size,
+            speed: st.speed,
+            connections: st.connections,
+        });
+    }
+}
+
+/// The downloads of one app, and the events they produce.
+pub struct Engine {
+    transport: Transport,
+    events: mpsc::UnboundedSender<DownloadEvent>,
+    downloads: Mutex<HashMap<DownloadId, Arc<Shared>>>,
+    next_id: AtomicU64,
+}
+
+impl Engine {
+    /// A new engine and the events it will send.
+    pub fn new(transport: Transport) -> (Engine, mpsc::UnboundedReceiver<DownloadEvent>) {
+        let (events, incoming) = mpsc::unbounded_channel();
+        (
+            Engine {
+                transport,
+                events,
+                downloads: Mutex::new(HashMap::new()),
+                next_id: AtomicU64::new(0),
+            },
+            incoming,
+        )
+    }
+
+    /// Add a download and start it at once.
+    pub fn add(&self, job: Job) -> DownloadId {
+        let id = DownloadId(self.next_id.fetch_add(1, Ordering::Relaxed) + 1);
+        let name = job
+            .name
+            .clone()
+            .or_else(|| {
+                job.url
+                    .path_segments()
+                    .and_then(|mut s| s.rfind(|p| !p.is_empty()))
+                    .map(str::to_owned)
+            })
+            .unwrap_or_else(|| "download.bin".into());
+        let file = job.folder.join(&name);
+        let state = Download {
+            id,
+            url: job.url.to_string(),
+            name,
+            host: job.url.host_str().unwrap_or_default().to_owned(),
+            folder: job.folder,
+            size: None,
+            downloaded: 0,
+            speed: 0.0,
+            connections: job.connections.max(1),
+            status: Status::Queued,
+            segments: Vec::new(),
+            error: None,
+        };
+        let shared = Arc::new(Shared {
+            url: job.url,
+            file,
+            connections: job.connections.max(1),
+            started: Mutex::new(None),
+            state: Mutex::new(state),
+            cancel: Mutex::new(CancellationToken::new()),
+            meter: Mutex::new(Meter {
+                at: Instant::now(),
+                done: 0,
+            }),
+        });
+        self.downloads.lock().unwrap().insert(id, shared.clone());
+        let _ = self.events.send(DownloadEvent::Added { id });
+        self.spawn(shared);
+        id
+    }
+
+    fn spawn(&self, shared: Arc<Shared>) {
+        let transport = self.transport.clone();
+        let events = self.events.clone();
+        tokio::spawn(async move { run(transport, events, shared).await });
+    }
+
+    /// Stop a download; what is written stays for a later [`Self::resume`].
+    pub fn pause(&self, id: DownloadId) {
+        if let Some(shared) = self.downloads.lock().unwrap().get(&id).cloned() {
+            shared.cancel.lock().unwrap().cancel();
+        }
+    }
+
+    /// Continue a paused download from where it stopped.
+    pub fn resume(&self, id: DownloadId) {
+        let shared = self.downloads.lock().unwrap().get(&id).cloned();
+        let Some(shared) = shared else { return };
+        {
+            let mut st = shared.state.lock().unwrap();
+            if st.status != Status::Paused {
+                return;
+            }
+            st.status = Status::Queued;
+            st.error = None;
+        }
+        *shared.cancel.lock().unwrap() = CancellationToken::new();
+        self.spawn(shared);
+    }
+
+    /// Take it off the list (its file stays). Returns whether it was there.
+    pub fn remove(&self, id: DownloadId) -> bool {
+        let shared = self.downloads.lock().unwrap().remove(&id);
+        match shared {
+            Some(shared) => {
+                shared.cancel.lock().unwrap().cancel();
+                let _ = self.events.send(DownloadEvent::Removed {
+                    id,
+                    file_deleted: false,
+                });
+                true
+            }
+            None => false,
+        }
+    }
+}
+
+impl DownloadList for Engine {
+    fn downloads(&self) -> Vec<Download> {
+        let map = self.downloads.lock().unwrap();
+        let mut all: Vec<Download> = map
+            .values()
+            .map(|s| s.state.lock().unwrap().clone())
+            .collect();
+        all.sort_by_key(|d| d.id);
+        all
+    }
+
+    fn download(&self, id: DownloadId) -> Option<Download> {
+        self.downloads
+            .lock()
+            .unwrap()
+            .get(&id)
+            .map(|s| s.state.lock().unwrap().clone())
+    }
+
+    fn count(&self, status: Status) -> usize {
+        self.downloads()
+            .iter()
+            .filter(|d| d.status == status)
+            .count()
+    }
+
+    fn any_active(&self) -> bool {
+        self.downloads().iter().any(|d| d.status.is_active())
+    }
+
+    fn total_speed(&self) -> Speed {
+        self.downloads()
+            .iter()
+            .filter(|d| d.status.is_active())
+            .map(|d| d.speed)
+            .sum()
+    }
+}
+
+impl DownloadActions for Engine {
+    fn start(&mut self, id: DownloadId) {
+        self.resume(id);
+    }
+
+    fn pause(&mut self, id: DownloadId) {
+        Engine::pause(self, id);
+    }
+
+    fn remove(&mut self, id: DownloadId) -> bool {
+        Engine::remove(self, id)
+    }
+}
+
+async fn run(
+    transport: Transport,
+    events: mpsc::UnboundedSender<DownloadEvent>,
+    shared: Arc<Shared>,
+) {
+    let id = shared.id();
+    let result = drive(&transport, &events, &shared).await;
+    let mut st = shared.state.lock().unwrap();
+    st.speed = 0.0;
+    for s in &mut st.segments {
+        s.active = false;
+        s.speed = 0.0;
+    }
+    if shared.cancelled() {
+        st.status = Status::Paused;
+        drop(st);
+        let _ = events.send(DownloadEvent::Paused { id });
+        return;
+    }
+    match result {
+        Ok(()) => {
+            st.status = Status::Complete;
+            let size = st.size.unwrap_or(st.downloaded);
+            drop(st);
+            let seconds = shared
+                .started
+                .lock()
+                .unwrap()
+                .map_or(0.0, |t| t.elapsed().as_secs_f64());
+            let _ = events.send(DownloadEvent::Completed {
+                id,
+                path: shared.file.clone(),
+                size,
+                seconds,
+            });
+        }
+        Err(e) => {
+            let error = e.to_string();
+            st.status = Status::Error;
+            st.error = Some(error.clone());
+            drop(st);
+            let _ = events.send(DownloadEvent::Failed { id, error });
+        }
+    }
+}
+
+/// One download's whole life: probe if needed, plan, run the workers, check the result.
+async fn drive(
+    transport: &Transport,
+    events: &mpsc::UnboundedSender<DownloadEvent>,
+    shared: &Arc<Shared>,
+) -> Result<(), EngineError> {
+    let size = {
+        let known = shared.state.lock().unwrap().size;
+        match known {
+            Some(size) => size,
+            None => {
+                let info = transport.probe(&shared.url).await?;
+                let size = info.size.unwrap_or(0);
+                let n = if info.ranges { shared.connections } else { 1 };
+                let mut st = shared.state.lock().unwrap();
+                st.size = Some(size);
+                st.connections = n;
+                st.segments = plan(size, n)
+                    .into_iter()
+                    .map(|(start, end)| Segment {
+                        start,
+                        end,
+                        done: 0,
+                        active: true,
+                        speed: 0.0,
+                    })
+                    .collect();
+                size
+            }
+        }
+    };
+    {
+        let mut st = shared.state.lock().unwrap();
+        st.status = Status::Downloading;
+        *shared.started.lock().unwrap() = Some(Instant::now());
+        *shared.meter.lock().unwrap() = Meter {
+            at: Instant::now(),
+            done: st.downloaded,
+        };
+    }
+    let _ = events.send(DownloadEvent::Started { id: shared.id() });
+    if size == 0 {
+        return Ok(());
+    }
+    let file = tokio::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(&shared.file)
+        .await?;
+    file.set_len(size).await?;
+    drop(file);
+
+    let count = shared.state.lock().unwrap().segments.len();
+    let mut tasks = Vec::with_capacity(count);
+    for index in 0..count {
+        tasks.push(tokio::spawn(worker(
+            transport.clone(),
+            shared.clone(),
+            events.clone(),
+            index,
+        )));
+    }
+    let mut first_error = None;
+    for task in tasks {
+        match task.await {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => {
+                first_error.get_or_insert(e);
+                shared.cancel.lock().unwrap().cancel();
+            }
+            Err(e) => {
+                first_error.get_or_insert(EngineError::Io(std::io::Error::other(e)));
+                shared.cancel.lock().unwrap().cancel();
+            }
+        }
+    }
+    if shared.cancelled() {
+        return Ok(());
+    }
+    if let Some(e) = first_error {
+        return Err(e);
+    }
+    let downloaded = shared.state.lock().unwrap().downloaded;
+    if downloaded < size {
+        return Err(EngineError::Incomplete(downloaded, size));
+    }
+    Ok(())
+}
+
+/// Byte ranges for `n` connections: contiguous, covering `0..size`, ends included.
+fn plan(size: u64, n: usize) -> Vec<(u64, u64)> {
+    if size == 0 {
+        return Vec::new();
+    }
+    let n = (n as u64).clamp(1, size);
+    (0..n)
+        .map(|i| {
+            let start = size * i / n;
+            let end = size * (i + 1) / n - 1;
+            (start, end)
+        })
+        .collect()
+}
+
+async fn worker(
+    transport: Transport,
+    shared: Arc<Shared>,
+    events: mpsc::UnboundedSender<DownloadEvent>,
+    index: usize,
+) -> Result<(), EngineError> {
+    let (end, mut offset, segmented) = {
+        let st = shared.state.lock().unwrap();
+        let s = &st.segments[index];
+        (s.end, s.start + s.done, st.segments.len() > 1)
+    };
+    let mut file = tokio::fs::OpenOptions::new()
+        .write(true)
+        .open(&shared.file)
+        .await?;
+    if !segmented {
+        // One connection: the whole file from where it stopped. A server that ignores
+        // Range answers 200 with the file from its start: skip what is already written.
+        let response = transport.get(&shared.url, Some((offset, end))).await?;
+        let mut skip = 0;
+        if response.status().as_u16() == 206 {
+            file.seek(SeekFrom::Start(offset)).await?;
+        } else {
+            skip = offset;
+            file.seek(SeekFrom::Start(0)).await?;
+        }
+        let mut response = response;
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|e| EngineError::Transport(e.into()))?
+        {
+            if shared.cancelled() {
+                return Ok(());
+            }
+            let mut data: &[u8] = &chunk;
+            if skip > 0 {
+                let n = skip.min(data.len() as u64) as usize;
+                skip -= n as u64;
+                data = &data[n..];
+            }
+            if data.is_empty() {
+                continue;
+            }
+            file.write_all(data).await?;
+            shared.note(index, data.len() as u64, &events);
+        }
+        return Ok(());
+    }
+    while offset <= end {
+        if shared.cancelled() {
+            return Ok(());
+        }
+        let last = (offset + CHUNK - 1).min(end);
+        let mut response = transport.get(&shared.url, Some((offset, last))).await?;
+        if response.status().as_u16() != 206 {
+            return Err(EngineError::RangeIgnored);
+        }
+        file.seek(SeekFrom::Start(offset)).await?;
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|e| EngineError::Transport(e.into()))?
+        {
+            if shared.cancelled() {
+                return Ok(());
+            }
+            file.write_all(&chunk).await?;
+            offset += chunk.len() as u64;
+            shared.note(index, chunk.len() as u64, &events);
+        }
+    }
+    Ok(())
+}
