@@ -166,7 +166,7 @@ fn caption_button(
 
 pub fn sidebar(app: &mut App, ui: &mut Ui, rect: Rect) {
     let item_w = rect.width() - 16.0;
-    let active_n = app.model.count(Status::Downloading);
+    let active_n = app.backend.count(Status::Downloading);
     let top = [
         (Nav::Downloads, "Downloads", Icon::Download, Some(active_n)),
         (Nav::Queues, "Queues", Icon::Queues, Some(3)),
@@ -286,9 +286,9 @@ pub fn status_bar(app: &mut App, ui: &mut Ui, rect: Rect) {
         (
             format!(
                 "{} active · {} queued · {} paused",
-                app.model.count(Status::Downloading),
-                app.model.count(Status::Queued),
-                app.model.count(Status::Paused)
+                app.backend.count(Status::Downloading),
+                app.backend.count(Status::Queued),
+                app.backend.count(Status::Paused)
             ),
             p.text_muted,
         )
@@ -339,7 +339,7 @@ pub fn status_bar(app: &mut App, ui: &mut Ui, rect: Rect) {
         app.notify("Speed limiter: unlimited (the popover is not part of this prototype)");
     }
 
-    let total = app.model.total_speed();
+    let total = app.backend.total_speed();
     let total_text = format!("Total {}", model::fmt_speed(total));
     let total_font = fonts::font(10.5, Weight::SemiBold);
     let total_w = painter
@@ -352,7 +352,7 @@ pub fn status_bar(app: &mut App, ui: &mut Ui, rect: Rect) {
         Align2::RIGHT_CENTER,
         &total_text,
         total_font,
-        if app.model.any_active() {
+        if app.backend.any_active() {
             p.text
         } else {
             p.text_muted
@@ -363,11 +363,12 @@ pub fn status_bar(app: &mut App, ui: &mut Ui, rect: Rect) {
 
     // 60 x 12 sparkline: twelve 3 px bars, 2 px gaps.
     let spark = Rect::from_min_size(pos2(x - 58.0, cy - 6.0), vec2(58.0, 12.0));
-    let len = app.model.history.len();
+    let history = app.backend.history();
+    let len = history.len();
     let start = len.saturating_sub(12);
-    let recent = &app.model.history[start..];
+    let recent = &history[start..];
     let max = recent.iter().fold(0.0f32, |m, v| m.max(*v)).max(1.0);
-    let active = app.model.any_active();
+    let active = app.backend.any_active();
     for (i, value) in recent.iter().enumerate() {
         let h = ((*value / max) * 12.0).clamp(1.5, 12.0);
         let bar = Rect::from_min_size(

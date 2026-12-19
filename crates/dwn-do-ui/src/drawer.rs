@@ -27,7 +27,7 @@ pub fn show(app: &mut App, ui: &mut Ui, content_rect: Rect) {
     let Some(id) = app.drawer_last else {
         return;
     };
-    let Some(d) = app.model.get(id).cloned() else {
+    let Some(d) = app.backend.get(id).cloned() else {
         app.drawer_last = None;
         return;
     };
@@ -591,7 +591,7 @@ fn actions_wide(
             )
             .clicked()
             {
-                app.model.toggle_pause(d.id);
+                app.backend.toggle_pause(d.id);
             }
             bx += 76.0 + gap;
             let r = Rect::from_min_size(pos2(bx, y), vec2(78.0, h));
@@ -606,7 +606,7 @@ fn actions_wide(
             )
             .clicked()
             {
-                app.model.remove(d.id);
+                app.backend.remove(d.id);
                 app.selected = None;
                 app.drawer_last = None;
                 app.notify("Download removed · press R to reset the demo");
@@ -625,7 +625,7 @@ fn actions_wide(
             )
             .clicked()
             {
-                app.model.toggle_pause(d.id);
+                app.backend.toggle_pause(d.id);
             }
             bx += 80.0 + gap;
             let r = Rect::from_min_size(pos2(bx, y), vec2(78.0, h));
@@ -640,7 +640,7 @@ fn actions_wide(
             )
             .clicked()
             {
-                app.model.remove(d.id);
+                app.backend.remove(d.id);
                 app.selected = None;
                 app.drawer_last = None;
                 app.notify("Download removed · press R to reset the demo");
@@ -659,7 +659,7 @@ fn actions_wide(
             )
             .clicked()
             {
-                app.model.start(d.id);
+                app.backend.start(d.id);
             }
             bx += 88.0 + gap;
             let r = Rect::from_min_size(pos2(bx, y), vec2(80.0, h));
@@ -674,7 +674,7 @@ fn actions_wide(
             )
             .clicked()
             {
-                app.model.remove(d.id);
+                app.backend.remove(d.id);
                 app.selected = None;
                 app.drawer_last = None;
                 app.notify("Download removed · press R to reset the demo");
@@ -730,7 +730,7 @@ fn actions_narrow(
     let gap = 6.0;
     let right = x + width;
     let remove = |app: &mut App| {
-        app.model.remove(d.id);
+        app.backend.remove(d.id);
         app.selected = None;
         app.drawer_last = None;
         app.notify("Download removed · press R to reset the demo");
@@ -769,7 +769,7 @@ fn actions_narrow(
             )
             .clicked()
             {
-                app.model.toggle_pause(d.id);
+                app.backend.toggle_pause(d.id);
             }
         }
         Status::Queued => {
@@ -800,7 +800,7 @@ fn actions_narrow(
             )
             .clicked()
             {
-                app.model.start(d.id);
+                app.backend.start(d.id);
             }
         }
         Status::Done => {

@@ -10,6 +10,7 @@ use egui::{
     ViewportCommand, pos2, vec2,
 };
 
+use crate::backend::ShellBackend;
 use crate::chrome;
 use crate::downloads;
 use crate::drawer;
@@ -57,7 +58,7 @@ struct Stats {
 }
 
 pub struct App {
-    pub model: Model,
+    pub backend: Box<dyn ShellBackend>,
     pub mode: Mode,
     pub palette: Palette,
     pub glass: bool,
@@ -132,7 +133,7 @@ impl App {
             });
 
         Self {
-            model,
+            backend: Box::new(model),
             mode,
             palette,
             glass,
@@ -200,8 +201,8 @@ impl App {
 
     pub fn visible_ids(&self) -> Vec<u32> {
         let query = self.search.trim().to_lowercase();
-        self.model
-            .downloads
+        self.backend
+            .rows()
             .iter()
             .filter(|d| self.filter.matches(d.status))
             .filter(|d| {
@@ -237,20 +238,20 @@ impl App {
 
     fn toggle_selected(&mut self) {
         if let Some(id) = self.selected {
-            match self.model.get(id).map(|d| d.status) {
-                Some(Status::Downloading | Status::Paused) => self.model.toggle_pause(id),
-                Some(Status::Queued) => self.model.start(id),
+            match self.backend.get(id).map(|d| d.status) {
+                Some(Status::Downloading | Status::Paused) => self.backend.toggle_pause(id),
+                Some(Status::Queued) => self.backend.start(id),
                 _ => {}
             }
         }
     }
 
     fn reset(&mut self) {
-        self.model = if env_flag("DWNDO_SPIKE_IDLE") {
+        self.backend = Box::new(if env_flag("DWNDO_SPIKE_IDLE") {
             Model::new_idle()
         } else {
             Model::new()
-        };
+        });
         self.nav = Nav::Downloads;
         self.filter = Filter::All;
         self.search_open = false;
@@ -304,7 +305,7 @@ impl App {
         }
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Delete))
             && let Some(id) = self.selected
-            && self.model.remove(id)
+            && self.backend.remove(id)
         {
             self.selected = None;
             self.notify("Download removed · press R to reset the demo");
@@ -366,7 +367,7 @@ impl eframe::App for App {
         let dt = now.duration_since(self.last_tick).as_secs_f64();
         self.last_tick = now;
         // A drag or a long stall must not teleport the simulation forward by seconds.
-        self.model.advance(dt.min(0.5));
+        self.backend.advance(dt.min(0.5));
 
         if let Some((_, at)) = &self.notice
             && at.elapsed() >= NOTICE_TTL
@@ -451,7 +452,7 @@ impl eframe::App for App {
         chrome::status_bar(self, ui, status_rect);
         resize_handles(ui, screen, maximized);
 
-        let active = self.model.any_active();
+        let active = self.backend.any_active();
         if active {
             ctx.request_repaint_after(Duration::from_millis(100));
         }

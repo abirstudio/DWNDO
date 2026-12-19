@@ -98,8 +98,8 @@ pub fn show(app: &mut App, ui: &mut Ui, content_rect: Rect) {
     );
     let subtitle = format!(
         "{} active · {} total",
-        app.model.count(Status::Downloading),
-        model::fmt_speed(app.model.total_speed())
+        app.backend.count(Status::Downloading),
+        model::fmt_speed(app.backend.total_speed())
     );
     paint::text(
         &painter,
@@ -240,14 +240,14 @@ pub fn show(app: &mut App, ui: &mut Ui, content_rect: Rect) {
     // ---- Filter chips ----
     let chips_y = inner.top() + 62.0;
     let counts = [
-        (Filter::All, "All", app.model.downloads.len()),
+        (Filter::All, "All", app.backend.rows().len()),
         (
             Filter::Active,
             "Active",
-            app.model.count(Status::Downloading) + app.model.count(Status::Paused),
+            app.backend.count(Status::Downloading) + app.backend.count(Status::Paused),
         ),
-        (Filter::Queued, "Queued", app.model.count(Status::Queued)),
-        (Filter::Done, "Done", app.model.count(Status::Done)),
+        (Filter::Queued, "Queued", app.backend.count(Status::Queued)),
+        (Filter::Done, "Done", app.backend.count(Status::Done)),
     ];
     let mut cx = inner.left();
     for (filter, label, count) in counts {
@@ -387,7 +387,7 @@ pub fn show(app: &mut App, ui: &mut Ui, content_rect: Rect) {
     // ---- Rows ----
     let visible = app.visible_ids();
     if visible.is_empty() {
-        let library_empty = app.model.downloads.is_empty();
+        let library_empty = app.backend.rows().is_empty();
         let cx = inner.center().x;
         let y = rows_top + 74.0;
         let (title, hint, action) = if library_empty {
@@ -444,7 +444,7 @@ pub fn show(app: &mut App, ui: &mut Ui, content_rect: Rect) {
     } else {
         let total = visible.len();
         for (idx, &id) in visible.iter().enumerate() {
-            let Some(d) = app.model.get(id).cloned() else {
+            let Some(d) = app.backend.get(id).cloned() else {
                 continue;
             };
             let row_rect = Rect::from_min_size(
@@ -701,8 +701,8 @@ fn row(
         if btn.clicked() {
             action_clicked = true;
             match d.status {
-                Status::Downloading | Status::Paused => app.model.toggle_pause(d.id),
-                Status::Queued => app.model.start(d.id),
+                Status::Downloading | Status::Paused => app.backend.toggle_pause(d.id),
+                Status::Queued => app.backend.start(d.id),
                 Status::Done => {}
             }
         }

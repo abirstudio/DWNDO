@@ -2,6 +2,7 @@
 //! Windows only, Direct3D 12 only.
 
 mod app;
+mod backend;
 mod chrome;
 mod downloads;
 mod drawer;
