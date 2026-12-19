@@ -444,7 +444,7 @@ pub fn show(app: &mut App, ui: &mut Ui, content_rect: Rect) {
     } else {
         let total = visible.len();
         for (idx, &id) in visible.iter().enumerate() {
-            let Some(d) = app.backend.get(id).cloned() else {
+            let Some(d) = app.backend.get(id) else {
                 continue;
             };
             let row_rect = Rect::from_min_size(
@@ -555,6 +555,7 @@ fn row(
         ),
         Status::Queued => format!("{} · waiting for a slot · {} conns", d.host, d.configured()),
         Status::Done => format!("{} · completed", d.host),
+        Status::Error => format!("{} · failed", d.host),
     };
     paint::elided(
         painter,
@@ -574,6 +575,7 @@ fn row(
             Status::Paused => p.text_muted,
             Status::Done => p.success,
             Status::Queued => p.accent,
+            Status::Error => p.danger,
         };
         painter.rect_filled(
             Rect::from_min_size(bar.min, vec2(fill_w, 2.0)),
@@ -679,6 +681,7 @@ fn row(
             Status::Paused => (Icon::Play, "Resume download"),
             Status::Queued => (Icon::Play, "Start download"),
             Status::Done => (Icon::Check, "Completed"),
+            Status::Error => (Icon::Play, "Retry download"),
         };
         let btn = ui.interact(btn_rect, btn_id, Sense::click());
         let press = anim(
@@ -702,7 +705,7 @@ fn row(
             action_clicked = true;
             match d.status {
                 Status::Downloading | Status::Paused => app.backend.toggle_pause(d.id),
-                Status::Queued => app.backend.start(d.id),
+                Status::Queued | Status::Error => app.backend.start(d.id),
                 Status::Done => {}
             }
         }

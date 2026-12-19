@@ -199,7 +199,7 @@ impl Engine {
         let Some(shared) = shared else { return };
         {
             let mut st = shared.state.lock().unwrap();
-            if st.status != Status::Paused {
+            if !matches!(st.status, Status::Paused | Status::Error) {
                 return;
             }
             st.status = Status::Queued;

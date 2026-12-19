@@ -1604,6 +1604,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
+name = "dwn-do-app"
+version = "0.1.0"
+dependencies = [
+ "dwn-do-engine",
+ "dwn-do-model",
+ "dwn-do-storage",
+ "dwn-do-transport",
+ "dwn-do-ui",
+ "eframe",
+ "egui",
+ "log",
+ "mdm-labserver",
+ "tempfile",
+ "tokio",
+ "url",
+ "wgpu",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "dwn-do-engine"
 version = "0.1.0"
 dependencies = [

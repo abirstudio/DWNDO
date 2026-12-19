@@ -1,22 +1,11 @@
-//! DWNDO v2 shell prototype: a throwaway egui app for visual and performance review.
+//! The shell demo: the Graphite Drawer UI over its simulated backend.
 //! Windows only, Direct3D 12 only.
-
-mod app;
-mod backend;
-mod chrome;
-mod downloads;
-mod drawer;
-mod fonts;
-mod layout;
-mod model;
-mod paint;
-mod theme;
-mod win;
 
 use std::time::Instant;
 
-use app::App;
-use theme::Mode;
+use dwn_do_ui::app::App;
+use dwn_do_ui::theme::Mode;
+use dwn_do_ui::{fonts, win};
 
 struct StderrLogger;
 

@@ -11,9 +11,11 @@ authors = ["Abir Studio"]
 publish = false
 
 [workspace.dependencies]
+dwn-do-engine = { path = "crates/dwn-do-engine" }
 dwn-do-model = { path = "crates/dwn-do-model" }
 dwn-do-storage = { path = "crates/dwn-do-storage" }
 dwn-do-transport = { path = "crates/dwn-do-transport" }
+dwn-do-ui = { path = "crates/dwn-do-ui" }
 mdm-cli = { path = "crates/cli" }
 mdm-crash = { path = "crates/crash", default-features = false }
 mdm-engine = { path = "crates/engine" }

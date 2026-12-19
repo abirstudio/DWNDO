@@ -12,6 +12,8 @@ pub enum Status {
     Queued,
     Paused,
     Done,
+    /// It failed; the drawer says why.
+    Error,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,6 +21,8 @@ pub enum Kind {
     Iso,
     Zip,
     Exe,
+    /// Any other file.
+    Other,
 }
 
 impl Kind {
@@ -27,6 +31,7 @@ impl Kind {
             Kind::Iso => "ISO",
             Kind::Zip => "ZIP",
             Kind::Exe => "EXE",
+            Kind::Other => "FILE",
         }
     }
 }
@@ -77,7 +82,10 @@ pub struct Download {
     pub segments: Vec<Segment>,
     /// Seconds since the download started (simulated).
     pub elapsed: f64,
-    jitter_seed: u32,
+    /// Why it failed, for `Status::Error`.
+    pub error: Option<String>,
+    /// The demo simulation's speed wobble seed; a real backend leaves it 0.
+    pub jitter_seed: u32,
 }
 
 impl Download {
@@ -180,6 +188,12 @@ pub struct Model {
     hist_accum: f64,
 }
 
+impl Default for Model {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Model {
     pub fn new() -> Self {
         let ubuntu_size = 2.10 * GB;
@@ -199,6 +213,7 @@ impl Model {
                 kind: Kind::Iso,
                 segments: segments_for(ubuntu_size, 8, 0.64, 5),
                 elapsed: 52.0,
+                error: None,
                 jitter_seed: 0x1234_5678,
             },
             Download {
@@ -216,6 +231,7 @@ impl Model {
                 kind: Kind::Zip,
                 segments: segments_for(blender_size, 6, 0.81, 4),
                 elapsed: 71.0,
+                error: None,
                 jitter_seed: 0x0BAD_F00D,
             },
             Download {
@@ -231,6 +247,7 @@ impl Model {
                 kind: Kind::Exe,
                 segments: segments_for(python_size, 8, 0.0, 0),
                 elapsed: 0.0,
+                error: None,
                 jitter_seed: 0x00C0_FFEE,
             },
         ];
@@ -309,7 +326,7 @@ impl Model {
                     d.cur_speed = d.nominal_speed;
                     wake_if_idle(d);
                 }
-                Status::Queued | Status::Done => {}
+                Status::Queued | Status::Done | Status::Error => {}
             }
         }
     }

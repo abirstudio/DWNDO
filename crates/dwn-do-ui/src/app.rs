@@ -90,6 +90,7 @@ fn env_flag(name: &str) -> bool {
 }
 
 impl App {
+    /// The shell over the demo's simulated backend.
     pub fn new(
         ctx: &egui::Context,
         started: Instant,
@@ -98,13 +99,6 @@ impl App {
         hwnd: Option<isize>,
         reduced_motion: bool,
     ) -> Self {
-        let palette = Palette::of(mode);
-        ctx.set_theme(match mode {
-            Mode::Dark => ThemePreference::Dark,
-            Mode::Light => ThemePreference::Light,
-        });
-        theme::apply_visuals(ctx, &palette);
-
         let mut model = if env_flag("DWNDO_SPIKE_IDLE") {
             Model::new_idle()
         } else {
@@ -117,6 +111,34 @@ impl App {
                 "ubuntu-24.04.3-desktop-amd64-live-server-arm64-very-long-archive-name-2026.iso"
                     .into();
         }
+        Self::with_backend(
+            ctx,
+            started,
+            mode,
+            glass,
+            hwnd,
+            reduced_motion,
+            Box::new(model),
+        )
+    }
+
+    /// The shell over any backend: the demo's simulation, or the real engine.
+    pub fn with_backend(
+        ctx: &egui::Context,
+        started: Instant,
+        mode: Mode,
+        glass: bool,
+        hwnd: Option<isize>,
+        reduced_motion: bool,
+        backend: Box<dyn ShellBackend>,
+    ) -> Self {
+        let palette = Palette::of(mode);
+        ctx.set_theme(match mode {
+            Mode::Dark => ThemePreference::Dark,
+            Mode::Light => ThemePreference::Light,
+        });
+        theme::apply_visuals(ctx, &palette);
+
         let selected = if env_flag("DWNDO_SPIKE_NO_SELECT") {
             None
         } else {
@@ -133,7 +155,7 @@ impl App {
             });
 
         Self {
-            backend: Box::new(model),
+            backend,
             mode,
             palette,
             glass,
@@ -247,11 +269,7 @@ impl App {
     }
 
     fn reset(&mut self) {
-        self.backend = Box::new(if env_flag("DWNDO_SPIKE_IDLE") {
-            Model::new_idle()
-        } else {
-            Model::new()
-        });
+        self.backend.reset();
         self.nav = Nav::Downloads;
         self.filter = Filter::All;
         self.search_open = false;

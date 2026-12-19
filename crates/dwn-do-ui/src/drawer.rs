@@ -27,7 +27,7 @@ pub fn show(app: &mut App, ui: &mut Ui, content_rect: Rect) {
     let Some(id) = app.drawer_last else {
         return;
     };
-    let Some(d) = app.backend.get(id).cloned() else {
+    let Some(d) = app.backend.get(id) else {
         app.drawer_last = None;
         return;
     };
@@ -72,6 +72,7 @@ fn status_color(p: &Palette, status: Status) -> egui::Color32 {
         Status::Paused => p.text_muted,
         Status::Queued => p.warning,
         Status::Done => p.success,
+        Status::Error => p.danger,
     }
 }
 
@@ -89,6 +90,7 @@ fn status_line(d: &Download) -> String {
         ),
         Status::Queued => "Queued · waiting to start".to_owned(),
         Status::Done => "Completed".to_owned(),
+        Status::Error => format!("Failed · {}", d.error.as_deref().unwrap_or("see the log")),
     }
 }
 
@@ -98,6 +100,7 @@ fn short_status(d: &Download) -> String {
         Status::Paused => format!("Paused · {}/{}", d.active_segments(), d.configured()),
         Status::Queued => "Queued".to_owned(),
         Status::Done => "Completed".to_owned(),
+        Status::Error => "Failed".to_owned(),
     }
 }
 
@@ -147,6 +150,10 @@ fn segment_captions(d: &Download) -> (String, String) {
             "Completed · 100%".to_owned(),
             "Saved to Downloads".to_owned(),
         ),
+        Status::Error => (
+            format!("{} · failed", model::fmt_percent(d.fraction())),
+            "Can be retried".to_owned(),
+        ),
     }
 }
 
@@ -194,6 +201,7 @@ fn draw_segments(painter: &egui::Painter, bar: Rect, d: &Download, p: &Palette) 
                 Status::Paused => with_alpha(p.text_muted, 0.85),
                 Status::Done => with_alpha(p.accent, 0.8),
                 Status::Queued => p.accent,
+                Status::Error => p.danger,
             };
             painter.rect_filled(fill, CornerRadius::same(2), color);
         }
@@ -494,6 +502,7 @@ fn draw_narrow(
         Status::Paused => 72.0 + 6.0 + 72.0,
         Status::Queued => 84.0 + 6.0 + 72.0,
         Status::Done => 82.0 + 6.0 + 96.0,
+        Status::Error => 72.0 + 6.0 + 72.0,
     };
     paint::elided(
         &painter,
@@ -612,7 +621,7 @@ fn actions_wide(
                 app.notify("Download removed · press R to reset the demo");
             }
         }
-        Status::Paused => {
+        Status::Paused | Status::Error => {
             let r = Rect::from_min_size(pos2(bx, y), vec2(80.0, h));
             if paint::pill(
                 ui,
@@ -736,7 +745,7 @@ fn actions_narrow(
         app.notify("Download removed · press R to reset the demo");
     };
     match d.status {
-        Status::Downloading | Status::Paused => {
+        Status::Downloading | Status::Paused | Status::Error => {
             let (primary_label, pw) = if d.status == Status::Downloading {
                 ("Pause", 68.0)
             } else {

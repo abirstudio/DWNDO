@@ -122,12 +122,14 @@ impl Palette {
                 Kind::Iso => (self.warning, 0.16),
                 Kind::Zip => (self.accent, 0.16),
                 Kind::Exe => (self.success, 0.16),
+                Kind::Other => (self.text_muted, 0.16),
             }
         } else {
             let ink = match kind {
                 Kind::Iso => rgb(0x7F5200),
                 Kind::Zip => rgb(0x0A6B60),
                 Kind::Exe => rgb(0x0C6E49),
+                Kind::Other => rgb(0x4A4A4A),
             };
             (ink, 0.16)
         };

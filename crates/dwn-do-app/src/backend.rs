@@ -1,0 +1,314 @@
+//! The production backend: DWNDO's engine and storage behind the shell's boundary.
+//!
+//! The shell asks it through [`ShellBackend`] only; here the domain downloads are mapped onto
+//! the shell's view rows, and the list is saved beside the engine's own resume state.
+
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use dwn_do_engine::{Engine, Job};
+use dwn_do_model::backend::DownloadList;
+use dwn_do_model::{Download as Saved, DownloadEvent, DownloadId, Status as SavedStatus};
+use dwn_do_storage::{ResumeState, SavedList};
+use dwn_do_transport::Transport;
+use dwn_do_ui::backend::ShellBackend;
+use dwn_do_ui::model::{Download as View, Kind, Segment as ViewSegment, Status as ViewStatus};
+
+/// How many speed samples the sparkline keeps (as the shell draws it).
+const HISTORY: usize = 28;
+/// How often a changed list is written while the app runs.
+const SAVE_EVERY: Duration = Duration::from_secs(5);
+
+/// The shell's backend for the real app.
+pub struct RealBackend {
+    engine: Engine,
+    events: tokio::sync::mpsc::UnboundedReceiver<DownloadEvent>,
+    /// Finished or failed downloads from the saved list: shown, not run.
+    kept: Vec<Saved>,
+    history: Vec<f32>,
+    /// Where the list is saved.
+    path: PathBuf,
+    last_save: Instant,
+    dirty: bool,
+}
+
+impl RealBackend {
+    /// Open the saved list and continue what it left unfinished (the engine's resume state
+    /// beside each file decides from where).
+    pub fn open(path: PathBuf) -> Self {
+        let (engine, events) = Engine::new(Transport::new().expect("the HTTP transport starts"));
+        let mut kept = Vec::new();
+        match dwn_do_storage::load(&path) {
+            Ok(loaded) => {
+                for item in loaded.list.items {
+                    match item.status {
+                        SavedStatus::Complete | SavedStatus::Error => kept.push(item),
+                        _ => {
+                            if let Ok(url) = item.url.parse() {
+                                engine.add(Job {
+                                    url,
+                                    folder: item.folder.clone(),
+                                    name: Some(item.name.clone()),
+                                    connections: item.connections,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            Err(e) => eprintln!("dwndo: the saved list was not read ({e}); starting empty"),
+        }
+        Self {
+            engine,
+            events,
+            kept,
+            history: Vec::new(),
+            path,
+            last_save: Instant::now(),
+            dirty: false,
+        }
+    }
+
+    /// Every download: the running ones and the kept ones, in id order.
+    fn snapshot(&self) -> Vec<Saved> {
+        let mut all = self.engine.downloads();
+        all.extend(self.kept.iter().cloned());
+        all.sort_by_key(|d| d.id);
+        all
+    }
+
+    /// Write the list now.
+    pub fn save(&mut self) {
+        let items = self.snapshot();
+        let next_id = items.iter().map(|d| d.id.0).max().unwrap_or(0) + 1;
+        match dwn_do_storage::save(&self.path, &SavedList::new(next_id, items)) {
+            Ok(()) => self.dirty = false,
+            Err(e) => eprintln!("dwndo: the list was not saved ({e})"),
+        }
+        self.last_save = Instant::now();
+    }
+}
+
+impl Drop for RealBackend {
+    fn drop(&mut self) {
+        if self.dirty {
+            self.save();
+        }
+    }
+}
+
+/// The shell's view of one download.
+fn view(d: &Saved) -> View {
+    View {
+        // The shell's ids are u32; they grow from 1 and never reach the wrap in practice.
+        id: d.id.0 as u32,
+        name: d.name.clone(),
+        host: d.host.clone(),
+        url: d.url.clone(),
+        size: d.size.unwrap_or(0) as f64,
+        nominal_speed: d.speed,
+        cur_speed: d.speed,
+        connections: d.connections,
+        status: match d.status {
+            SavedStatus::Queued => ViewStatus::Queued,
+            SavedStatus::Downloading => ViewStatus::Downloading,
+            SavedStatus::Paused => ViewStatus::Paused,
+            SavedStatus::Complete => ViewStatus::Done,
+            SavedStatus::Error => ViewStatus::Error,
+        },
+        kind: kind_of(&d.name),
+        segments: d
+            .segments
+            .iter()
+            .map(|s| ViewSegment {
+                start: s.start as f64,
+                end: s.end as f64,
+                done: s.done as f64,
+                active: s.active,
+                speed: s.speed,
+            })
+            .collect(),
+        elapsed: 0.0,
+        error: d.error.clone(),
+        jitter_seed: 0,
+    }
+}
+
+/// The type chip: the file's extension, in the shell's few families.
+fn kind_of(name: &str) -> Kind {
+    let ext = name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    match ext.as_str() {
+        "iso" | "img" => Kind::Iso,
+        "zip" | "7z" | "rar" | "tar" | "gz" | "xz" => Kind::Zip,
+        "exe" | "msi" => Kind::Exe,
+        _ => Kind::Other,
+    }
+}
+
+impl ShellBackend for RealBackend {
+    fn rows(&self) -> Vec<View> {
+        self.snapshot().iter().map(view).collect()
+    }
+
+    fn get(&self, id: u32) -> Option<View> {
+        self.snapshot()
+            .iter()
+            .find(|d| d.id.0 as u32 == id)
+            .map(view)
+    }
+
+    fn count(&self, status: ViewStatus) -> usize {
+        self.rows().iter().filter(|d| d.status == status).count()
+    }
+
+    fn any_active(&self) -> bool {
+        self.rows()
+            .iter()
+            .any(|d| d.status == ViewStatus::Downloading)
+    }
+
+    fn total_speed(&self) -> f64 {
+        self.engine.total_speed()
+    }
+
+    fn history(&self) -> &[f32] {
+        &self.history
+    }
+
+    fn toggle_pause(&mut self, id: u32) {
+        self.dirty = true;
+        match self.get(id).map(|d| d.status) {
+            Some(ViewStatus::Downloading) => self.engine.pause(DownloadId(id as u64)),
+            // Paused, queued or failed: continue (a failed one retries from its saved state).
+            Some(_) => self.engine.resume(DownloadId(id as u64)),
+            None => {}
+        }
+    }
+
+    fn start(&mut self, id: u32) {
+        self.dirty = true;
+        self.engine.resume(DownloadId(id as u64));
+    }
+
+    fn remove(&mut self, id: u32) -> bool {
+        self.dirty = true;
+        if self.engine.remove(DownloadId(id as u64)) {
+            return true;
+        }
+        let before = self.kept.len();
+        if let Some(gone) = self
+            .kept
+            .iter()
+            .position(|d| d.id.0 as u32 == id)
+            .map(|i| self.kept.remove(i))
+        {
+            ResumeState::remove(&gone.folder.join(&gone.name));
+        }
+        self.kept.len() != before
+    }
+
+    fn advance(&mut self, _dt: f64) {
+        while let Ok(event) = self.events.try_recv() {
+            if !matches!(event, DownloadEvent::Progress { .. }) {
+                self.dirty = true;
+            }
+        }
+        self.history.push(self.engine.total_speed() as f32);
+        if self.history.len() > HISTORY {
+            self.history.remove(0);
+        }
+        if self.dirty && self.last_save.elapsed() >= SAVE_EVERY {
+            self.save();
+        }
+    }
+
+    fn reset(&mut self) {
+        // The real list is not a demo: there is nothing to start over.
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn view_maps_the_status_and_the_kind() {
+        let d = Saved {
+            status: SavedStatus::Error,
+            error: Some("connection reset".into()),
+            name: "movie.mkv".into(),
+            ..dwn_do_model::Download::example(4)
+        };
+        let v = view(&d);
+        assert_eq!(v.id, 4);
+        assert_eq!(v.status, ViewStatus::Error);
+        assert_eq!(v.error.as_deref(), Some("connection reset"));
+        assert_eq!(v.kind, Kind::Other);
+        assert_eq!(kind_of("setup.exe"), Kind::Exe);
+        assert_eq!(kind_of("image.iso"), Kind::Iso);
+        assert_eq!(kind_of("data.zip"), Kind::Zip);
+        assert_eq!(v.segments.len(), d.segments.len());
+    }
+
+    #[test]
+    fn a_saved_list_opens_with_kept_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("downloads.json");
+        let done = Saved {
+            status: SavedStatus::Complete,
+            ..dwn_do_model::Download::example(2)
+        };
+        dwn_do_storage::save(&path, &SavedList::new(3, vec![done])).unwrap();
+        let mut backend = RealBackend::open(path.clone());
+        assert_eq!(
+            backend.rows().len(),
+            1,
+            "the finished one is kept and shown"
+        );
+        assert_eq!(backend.count(ViewStatus::Done), 1);
+        assert!(backend.remove(2));
+        assert!(backend.rows().is_empty());
+        backend.advance(0.1);
+        backend.save();
+        let reloaded = dwn_do_storage::load(&path).unwrap();
+        assert!(reloaded.list.items.is_empty(), "the removal is saved");
+    }
+
+    #[tokio::test]
+    async fn a_saved_download_runs_through_the_engine() {
+        let lab = mdm_labserver::LabServer::start(mdm_labserver::Config::default())
+            .await
+            .unwrap();
+        let url = lab.url("/gen/64K/x.bin?seed=1");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("downloads.json");
+        let item = Saved {
+            url: url.clone(),
+            folder: dir.path().to_owned(),
+            name: "x.bin".into(),
+            status: SavedStatus::Queued,
+            size: None,
+            ..dwn_do_model::Download::example(1)
+        };
+        dwn_do_storage::save(&path, &SavedList::new(2, vec![item])).unwrap();
+        let mut backend = RealBackend::open(path.clone());
+        for _ in 0..200 {
+            backend.advance(0.05);
+            if backend.count(ViewStatus::Done) == 1 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert_eq!(backend.count(ViewStatus::Done), 1, "it ran to completion");
+        let file = std::fs::read(dir.path().join("x.bin")).unwrap();
+        let mut want = vec![0u8; 64 * 1024];
+        mdm_labserver::content::fill(1, 0, &mut want);
+        assert_eq!(file, want);
+        backend.save();
+        let reloaded = dwn_do_storage::load(&path).unwrap();
+        assert_eq!(reloaded.list.items[0].status, SavedStatus::Complete);
+    }
+}
