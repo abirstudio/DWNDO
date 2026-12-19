@@ -14,7 +14,9 @@ use crate::backend::ShellBackend;
 use crate::chrome;
 use crate::downloads;
 use crate::drawer;
+use crate::fonts::{self, Weight};
 use crate::model::{Model, Status};
+use crate::paint;
 use crate::theme::{self, Mode, Palette};
 use crate::win;
 
@@ -57,6 +59,13 @@ struct Stats {
     path: PathBuf,
 }
 
+/// The Add URL dialog: the typed address and why the last one failed.
+pub struct AddUrl {
+    pub text: String,
+    pub error: Option<String>,
+    pub focus: bool,
+}
+
 pub struct App {
     pub backend: Box<dyn ShellBackend>,
     pub mode: Mode,
@@ -72,6 +81,8 @@ pub struct App {
     pub selected: Option<u32>,
     pub drawer_last: Option<u32>,
     pub notice: Option<(String, Instant)>,
+    /// The Add URL dialog, when open.
+    pub add_url: Option<AddUrl>,
     started: Instant,
     last_tick: Instant,
     frames: u64,
@@ -169,6 +180,7 @@ impl App {
             selected,
             drawer_last: selected,
             notice: None,
+            add_url: None,
             started,
             last_tick: Instant::now(),
             frames: 0,
@@ -186,6 +198,38 @@ impl App {
 
     pub fn notify(&mut self, message: impl Into<String>) {
         self.notice = Some((message.into(), Instant::now()));
+    }
+
+    /// Open the Add URL dialog (the header button, the empty state, Ctrl+N).
+    pub fn open_add_url(&mut self) {
+        if self.add_url.is_none() {
+            self.add_url = Some(AddUrl {
+                text: String::new(),
+                error: None,
+                focus: true,
+            });
+        }
+    }
+
+    /// Add the typed address: on success the dialog closes and this is true; on failure it
+    /// stays open with the reason.
+    pub fn submit_add_url(&mut self) -> bool {
+        let Some(text) = self.add_url.as_ref().map(|s| s.text.trim().to_owned()) else {
+            return false;
+        };
+        match self.backend.add(&text) {
+            Ok(()) => {
+                self.add_url = None;
+                true
+            }
+            Err(why) => {
+                if let Some(state) = &mut self.add_url {
+                    state.error = Some(why);
+                    state.focus = true;
+                }
+                false
+            }
+        }
     }
 
     pub fn toggle_mode(&mut self, ctx: &egui::Context) {
@@ -286,7 +330,125 @@ impl App {
         self.region = None;
     }
 
+    /// The Add URL dialog over everything: a dimmed window, the address field, Add and Cancel.
+    fn add_url_dialog(&mut self, ctx: &egui::Context) {
+        if self.add_url.is_none() {
+            return;
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+            self.add_url = None;
+            return;
+        }
+        let p = self.palette;
+        let reduced = self.reduced_motion;
+        let screen = ctx.content_rect();
+        let panel = Rect::from_center_size(screen.center(), vec2(440.0, 148.0));
+        let mut submit = false;
+        let mut cancel = false;
+        egui::Area::new(Id::unique("add-url"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(screen.min)
+            .show(ctx, |ui| {
+                ui.set_min_size(screen.size());
+                // Nothing under the dialog takes a click.
+                ui.interact(screen, Id::unique("add-url-block"), Sense::click());
+                let painter = ui.painter().clone();
+                painter.rect_filled(screen, 0.0, egui::Color32::from_black_alpha(90));
+                painter.rect_filled(panel, egui::CornerRadius::same(12), p.surface);
+                painter.rect_stroke(
+                    panel,
+                    egui::CornerRadius::same(12),
+                    egui::Stroke::new(1.0, p.border),
+                    egui::StrokeKind::Inside,
+                );
+                paint::text(
+                    &painter,
+                    pos2(panel.left() + 18.0, panel.top() + 24.0),
+                    egui::Align2::LEFT_CENTER,
+                    "Add URL",
+                    fonts::font(14.0, Weight::SemiBold),
+                    p.text,
+                );
+                let field = Rect::from_min_size(
+                    pos2(panel.left() + 18.0, panel.top() + 42.0),
+                    vec2(panel.width() - 36.0, 30.0),
+                );
+                painter.rect_filled(field, egui::CornerRadius::same(8), p.content);
+                painter.rect_stroke(
+                    field,
+                    egui::CornerRadius::same(8),
+                    egui::Stroke::new(1.0, p.border),
+                    egui::StrokeKind::Inside,
+                );
+                let state = self.add_url.as_mut().expect("the dialog is open");
+                let edit = ui.put(
+                    field.shrink2(vec2(8.0, 5.0)),
+                    egui::TextEdit::singleline(&mut state.text)
+                        .frame(egui::Frame::NONE)
+                        .hint_text("https://example.com/file.zip"),
+                );
+                if state.focus {
+                    edit.request_focus();
+                    state.focus = false;
+                }
+                if let Some(why) = &state.error {
+                    paint::text(
+                        &painter,
+                        pos2(panel.left() + 18.0, panel.top() + 86.0),
+                        egui::Align2::LEFT_CENTER,
+                        why,
+                        fonts::font(10.5, Weight::Regular),
+                        p.danger,
+                    );
+                }
+                submit = ui.input(|i| i.key_pressed(Key::Enter));
+                let ok = Rect::from_min_size(
+                    pos2(panel.right() - 94.0, panel.bottom() - 46.0),
+                    vec2(76.0, 28.0),
+                );
+                let no = Rect::from_min_size(pos2(ok.left() - 78.0, ok.top()), vec2(70.0, 28.0));
+                if paint::pill(
+                    ui,
+                    Id::unique("add-url-ok"),
+                    ok,
+                    "Add",
+                    paint::PillKind::Primary,
+                    &p,
+                    reduced,
+                )
+                .clicked()
+                {
+                    submit = true;
+                }
+                if paint::pill(
+                    ui,
+                    Id::unique("add-url-cancel"),
+                    no,
+                    "Cancel",
+                    paint::PillKind::Secondary,
+                    &p,
+                    reduced,
+                )
+                .clicked()
+                {
+                    cancel = true;
+                }
+            });
+        if submit {
+            self.submit_add_url();
+        } else if cancel {
+            self.add_url = None;
+        }
+    }
+
     fn shortcuts(&mut self, ctx: &egui::Context) {
+        // The Add URL dialog takes the keys while it is open (its own method reads them).
+        if self.add_url.is_some() {
+            return;
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::N)) {
+            self.open_add_url();
+        }
         if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::F)) {
             if !self.search_open {
                 self.search.clear();
@@ -392,6 +554,7 @@ impl eframe::App for App {
         {
             self.notice = None;
         }
+        self.add_url_dialog(&ctx);
         self.shortcuts(&ctx);
 
         let screen = ui.max_rect();

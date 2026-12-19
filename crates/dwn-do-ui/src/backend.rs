@@ -2,7 +2,7 @@
 //! its list. The demo model implements it today; a real engine implements it later, without
 //! the UI changing.
 
-use crate::model::{Download, Model, Status};
+use crate::model::{Download, Kind, Model, Status, segments_for};
 
 /// What the shell needs from its backend.
 pub trait ShellBackend {
@@ -28,6 +28,8 @@ pub trait ShellBackend {
     fn advance(&mut self, dt: f64);
     /// Start over: the demo's fresh list, or a real backend's reload.
     fn reset(&mut self);
+    /// Add an address to the list. The error says why not (not a web address…).
+    fn add(&mut self, url: &str) -> Result<(), String>;
 }
 
 impl ShellBackend for Model {
@@ -72,7 +74,65 @@ impl ShellBackend for Model {
     }
 
     fn reset(&mut self) {
-        *self = Model::new();
+        let idle = std::env::var("DWNDO_SPIKE_IDLE").is_ok_and(|v| !v.is_empty() && v != "0");
+        *self = if idle {
+            Model::new_idle()
+        } else {
+            Model::new()
+        };
+    }
+
+    fn add(&mut self, url: &str) -> Result<(), String> {
+        let url = url.trim();
+        if url.is_empty() {
+            return Err("Type a web address".into());
+        }
+        let Some((_, rest)) = url.split_once("://") else {
+            return Err("Not a web address: it starts with https://".into());
+        };
+        let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+        if host.is_empty() {
+            return Err("Not a web address: it names no server".into());
+        }
+        let id = self.downloads.iter().map(|d| d.id).max().unwrap_or(0) + 1;
+        let name = url
+            .split(['?', '#'])
+            .next()
+            .unwrap_or(url)
+            .rsplit('/')
+            .find(|s| !s.is_empty())
+            .unwrap_or("download")
+            .to_owned();
+        let kind = match name
+            .rsplit('.')
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "iso" => Kind::Iso,
+            "zip" | "7z" | "rar" => Kind::Zip,
+            "exe" | "msi" => Kind::Exe,
+            _ => Kind::Other,
+        };
+        let size = 10.0 * crate::model::MB;
+        self.downloads.push(Download {
+            id,
+            name,
+            host: host.to_owned(),
+            url: url.to_owned(),
+            size,
+            nominal_speed: 4.0 * crate::model::MB,
+            cur_speed: 0.0,
+            connections: 8,
+            status: Status::Queued,
+            kind,
+            segments: segments_for(size, 8, 0.0, 0),
+            elapsed: 0.0,
+            error: None,
+            jitter_seed: 0x51DE_0000 + id,
+        });
+        Ok(())
     }
 }
 
@@ -97,5 +157,20 @@ mod tests {
         assert!(backend.remove(id));
         assert_eq!(backend.rows().len(), len - 1);
         assert!(!backend.remove(id));
+    }
+
+    #[test]
+    fn the_demo_model_adds_an_address() {
+        let mut model = Model::new();
+        let before = model.downloads.len();
+        assert!(model.add("").is_err());
+        assert!(model.add("stray").is_err());
+        assert!(model.add("https://example.com/files/report.pdf").is_ok());
+        let d = model.downloads.last().unwrap();
+        assert_eq!(model.downloads.len(), before + 1);
+        assert_eq!(d.name, "report.pdf");
+        assert_eq!(d.host, "example.com");
+        assert_eq!(d.status, Status::Queued);
+        assert_eq!(d.kind, crate::model::Kind::Other);
     }
 }

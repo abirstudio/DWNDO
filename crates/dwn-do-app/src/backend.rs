@@ -18,6 +18,8 @@ use dwn_do_ui::model::{Download as View, Kind, Segment as ViewSegment, Status as
 const HISTORY: usize = 28;
 /// How often a changed list is written while the app runs.
 const SAVE_EVERY: Duration = Duration::from_secs(5);
+/// Connections a new download starts with.
+const DEFAULT_CONNECTIONS: usize = 8;
 
 /// The shell's backend for the real app.
 pub struct RealBackend {
@@ -28,14 +30,16 @@ pub struct RealBackend {
     history: Vec<f32>,
     /// Where the list is saved.
     path: PathBuf,
+    /// Where new downloads go.
+    folder: PathBuf,
     last_save: Instant,
     dirty: bool,
 }
 
 impl RealBackend {
     /// Open the saved list and continue what it left unfinished (the engine's resume state
-    /// beside each file decides from where).
-    pub fn open(path: PathBuf) -> Self {
+    /// beside each file decides from where). New downloads go to `folder`.
+    pub fn open(path: PathBuf, folder: PathBuf) -> Self {
         let (engine, events) = Engine::new(Transport::new().expect("the HTTP transport starts"));
         let mut kept = Vec::new();
         match dwn_do_storage::load(&path) {
@@ -64,6 +68,7 @@ impl RealBackend {
             kept,
             history: Vec::new(),
             path,
+            folder,
             last_save: Instant::now(),
             dirty: false,
         }
@@ -228,6 +233,24 @@ impl ShellBackend for RealBackend {
     fn reset(&mut self) {
         // The real list is not a demo: there is nothing to start over.
     }
+
+    fn add(&mut self, url: &str) -> Result<(), String> {
+        let url: url::Url = url
+            .trim()
+            .parse()
+            .map_err(|_| "Not a web address".to_string())?;
+        if !matches!(url.scheme(), "http" | "https") {
+            return Err("Only http and https addresses can be downloaded".into());
+        }
+        self.engine.add(Job {
+            url,
+            folder: self.folder.clone(),
+            name: None,
+            connections: DEFAULT_CONNECTIONS,
+        });
+        self.dirty = true;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -262,7 +285,7 @@ mod tests {
             ..dwn_do_model::Download::example(2)
         };
         dwn_do_storage::save(&path, &SavedList::new(3, vec![done])).unwrap();
-        let mut backend = RealBackend::open(path.clone());
+        let mut backend = RealBackend::open(path.clone(), dir.path().to_owned());
         assert_eq!(
             backend.rows().len(),
             1,
@@ -275,6 +298,34 @@ mod tests {
         backend.save();
         let reloaded = dwn_do_storage::load(&path).unwrap();
         assert!(reloaded.list.items.is_empty(), "the removal is saved");
+    }
+
+    #[tokio::test]
+    async fn adding_an_address_downloads_it() {
+        let lab = mdm_labserver::LabServer::start(mdm_labserver::Config::default())
+            .await
+            .unwrap();
+        let url = lab.url("/gen/32K/y.bin?seed=3");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("downloads.json");
+        let mut backend = RealBackend::open(path, dir.path().to_owned());
+        assert!(backend.add("").is_err());
+        assert!(backend.add("stray").is_err());
+        assert!(backend.add("ftp://x/y.bin").is_err(), "only http(s)");
+        backend.add(&url).unwrap();
+        assert_eq!(backend.rows().len(), 1);
+        for _ in 0..200 {
+            backend.advance(0.05);
+            if backend.count(ViewStatus::Done) == 1 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert_eq!(backend.count(ViewStatus::Done), 1, "it ran to completion");
+        let file = std::fs::read(dir.path().join("y.bin")).unwrap();
+        let mut want = vec![0u8; 32 * 1024];
+        mdm_labserver::content::fill(3, 0, &mut want);
+        assert_eq!(file, want);
     }
 
     #[tokio::test]
@@ -294,7 +345,7 @@ mod tests {
             ..dwn_do_model::Download::example(1)
         };
         dwn_do_storage::save(&path, &SavedList::new(2, vec![item])).unwrap();
-        let mut backend = RealBackend::open(path.clone());
+        let mut backend = RealBackend::open(path.clone(), dir.path().to_owned());
         for _ in 0..200 {
             backend.advance(0.05);
             if backend.count(ViewStatus::Done) == 1 {

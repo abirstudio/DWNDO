@@ -61,6 +61,19 @@ fn data_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
+/// Where new downloads go: `DWNDO_DOWNLOAD_DIR`; else the user's Downloads folder; else the
+/// data folder.
+fn downloads_dir() -> PathBuf {
+    if let Ok(dir) = std::env::var("DWNDO_DOWNLOAD_DIR")
+        && !dir.is_empty()
+    {
+        return PathBuf::from(dir);
+    }
+    std::env::var_os("USERPROFILE")
+        .map(|home| PathBuf::from(home).join("Downloads"))
+        .unwrap_or_else(data_dir)
+}
+
 fn main() -> eframe::Result {
     let _ = log::set_logger(&LOGGER);
     log::set_max_level(log::LevelFilter::Warn);
@@ -68,7 +81,7 @@ fn main() -> eframe::Result {
     // The engine's downloads run on this runtime for the app's whole life.
     let runtime = tokio::runtime::Runtime::new().expect("the async runtime starts");
     let _entered = runtime.enter();
-    let backend = RealBackend::open(data_dir().join("downloads.json"));
+    let backend = RealBackend::open(data_dir().join("downloads.json"), downloads_dir());
     let size = std::env::var("DWNDO_SIZE")
         .ok()
         .and_then(|s| parse_size(&s))

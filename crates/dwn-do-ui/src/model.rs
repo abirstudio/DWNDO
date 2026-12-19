@@ -127,7 +127,12 @@ impl Download {
 
 /// Split a file into equal byte ranges. `done_fraction` of the file is already on disk,
 /// spread as completed segments followed by `active` partial ones; the rest sit idle.
-fn segments_for(size: f64, connections: usize, done_fraction: f64, active: usize) -> Vec<Segment> {
+pub(crate) fn segments_for(
+    size: f64,
+    connections: usize,
+    done_fraction: f64,
+    active: usize,
+) -> Vec<Segment> {
     let n = connections.max(1);
     let mut segs: Vec<Segment> = (0..n)
         .map(|i| {

@@ -123,7 +123,7 @@ pub fn show(app: &mut App, ui: &mut Ui, content_rect: Rect) {
         reduced,
     );
     if add.clicked() {
-        app.notify("Add URL is not part of this shell prototype");
+        app.open_add_url();
     }
     let add = add.on_hover_text("Add URL (Ctrl+N)");
     add.widget_info(|| egui::WidgetInfo::labeled(Role::Button, true, "Add URL"));
@@ -435,7 +435,7 @@ pub fn show(app: &mut App, ui: &mut Ui, content_rect: Rect) {
         );
         if empty.clicked() {
             if library_empty {
-                app.notify("Add URL is not part of this shell prototype");
+                app.open_add_url();
             } else {
                 app.filter = Filter::All;
                 app.close_search(&ctx);
