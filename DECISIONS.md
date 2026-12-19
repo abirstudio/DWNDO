@@ -10,25 +10,21 @@ Accepted (the migration brief says to keep the existing egui direction unless th
 
 Proposed. The workspace keeps the old app running while DWNDO-owned crates are built beside it; the old code is removed only after the new implementation passes the same tests. Alternatives: a fresh repo (throws away the approved UI and the test server), a big-bang rewrite (no working app for months). Cost if wrong: two implementations in one tree for a while, which the matrix tracks.
 
-## D-003 - Which UI is the baseline?
+## D-003 - The UI baseline is the Graphite Drawer shell
 
-**Pending - owner's answer needed.** Two candidates exist in this repository:
-- The shipped IDM-style egui UI (`crates/app`, ~53k lines, the 0.1.0 release).
-- The Graphite Drawer shell prototype (`crates/spike`, ~4k lines, approved 2026-12-17 as the v2 direction).
-
-The brief says "preserve the existing UI/UX" and "do not redesign". Those mean different things depending on which one is meant. Cost if wrong: weeks of UI work on the wrong baseline.
+**Accepted 2026-12-19 by the owner.** The approved UI is the Graphite Drawer shell prototype (`crates/spike`, DWNDO-owned, approved 2026-12-17), not the shipped IDM-style UI. The migration builds the production shell from the prototype and retires the legacy UI; the old UI stays runnable only until the new shell covers it. This is good for independence: the approved UI is already DWNDO's own code. Cost if wrong: the legacy look is lost.
 
 ## D-004 - The license stays GPL-3.0-or-later
 
-Proposed. The project is GPL-3.0-or-later today and MDM-derived code stays GPL regardless of what is added. "Independent code" removes MDM code, not the GPL obligations of what remains, and DWNDO itself was published under GPL. Alternatives: aim to relicense later (only possible once no MDM-derived file remains - a legal review, not a code decision). Cost if wrong: the project's license story differs from what the owner wants.
+**Accepted 2026-12-19 by the owner.** The project keeps GPL-3.0-or-later. MDM-derived code stays GPL regardless of what is added; "independent code" removes MDM code, not the license. No relicensing is attempted.
 
 ## D-005 - Independence means no MDM code in DWNDO-owned crates
 
 Accepted as the definition of the goal. New DWNDO crates are written fresh; they may use third-party libraries but not copy MDM implementation (the brief forbids superficial renames too). The old code is removed after replacement.
 
-## D-006 - Data compatibility is a product decision
+## D-006 - Data compatibility: keep history, restart unfinished
 
-Proposed: the download list and settings keep loading (`downloads.json`, schema 2, the v0.1 migration already shipped), and finished files are never touched. Whether *unfinished* v0.1 downloads must resume on the new engine (`.mdm.json` state) is **pending**: it is the hardest compatibility constraint and the owner must say if it is required.
+**Accepted 2026-12-19 by the owner.** The download list and settings keep loading (`downloads.json`, schema 2, the v0.1 migration already shipped); finished files are never touched. Unfinished v0.1 downloads do **not** need to resume on the new engine: they are kept in the list as history and restarted (or re-added) by the user. The `.mdm.json` resume format is therefore not a compatibility constraint.
 
 ## D-007 - The test suite is the migration's oracle
 

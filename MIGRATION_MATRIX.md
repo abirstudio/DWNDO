@@ -13,7 +13,7 @@ Sources: the repository at commit `34fa466`, `docs/ARCHITECTURE.md` (inherited),
 | Data folder + capture rules | `mdm-ipc` | MDM | adapt | 2 | Low |
 | Automation API types | `mdm-ipc::api` | MDM | adapt | 2 | Low: scripts depend on the JSON |
 | App state machine (`app.rs`) | 248 KB, holds everything | MDM | adapt | 2-4 | High: UI behavior depends on it |
-| UI painter (`winui.rs`, `chrome.rs`, `list.rs`, dialogs, options, progress) | egui widgets | MDM | keep (design), rewrite internals only where needed | 4 | High if the design changes: approved UI |
+| UI painter (`winui.rs`, `chrome.rs`, `list.rs`, dialogs, options, progress) | egui widgets | MDM | replace: the shell built from the prototype becomes the UI; the legacy UI runs only until it covers it | 4 | High if the design changes: the approved design is the prototype's (D-003) |
 | UI theme/palette (`theme.rs`, `palette.rs`) | DWNDO theme on the inherited theming code | MDM + DWNDO | adapt | 4 | Low |
 | Settings (`settings.rs`) | Serialized JSON, schema 2 | MDM + DWNDO migration | replace storage, keep schema | 2 | Medium: user settings must load |
 | Download list store (`store.rs`) | Atomic JSON writes, backups | MDM | replace | 2 | High: user data |
@@ -32,7 +32,7 @@ Sources: the repository at commit `34fa466`, `docs/ARCHITECTURE.md` (inherited),
 | i18n catalogs (`i18n/`) | 87 TSV files, craft-i18n | MDM texts + DWNDO | keep | 4 | Medium: new strings need translations |
 | Test server (`crates/labserver`) | Range/FTP fault server | MDM | adapt into `dwn-do-testing` | 1-3 | Low |
 | Test suite | 602 passed, 13 ignored | MDM mostly | keep as the migration's oracle | 1-6 | High if dropped: it is the only proof |
-| Shell prototype (`crates/spike`) | Graphite Drawer | DWNDO | pending | 4 | Depends on the UI baseline decision |
+| Shell prototype (`crates/spike`) | Graphite Drawer | DWNDO | keep: promote to the production shell (D-003) | 4 | Low: it is DWNDO's own code |
 | Inherited docs (`docs/`) | User guide, architecture | MDM + DWNDO edits | adapt | 6 | Low |
 | DWNDO docs (README, PROJECT_AUDIT, BUILD, this set) | DWNDO's | DWNDO | keep | - | None |
 | `art/` (DWNDO artwork, placeholder icon) | Own | DWNDO | keep | 6 | Final icon open |
