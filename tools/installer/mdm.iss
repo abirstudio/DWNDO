@@ -3,8 +3,8 @@
 ;
 ; Install for the current user (no administrator rights, %LOCALAPPDATA%\Programs) or for
 ; everyone (Program Files); the wizard asks. Tasks: browser integration (native messaging host
-; for Chrome, Edge, Brave and Firefox), .torrent files and magnet links, start with Windows, a
-; desktop shortcut. A running DWNDO is asked to save and quit first (/exit). Uninstalling asks
+; for Chrome, Edge, Brave and Firefox), start with Windows, a desktop shortcut. A running DWNDO
+; is asked to save and quit first (/exit). Uninstalling asks
 ; whether to keep the download list and settings; removing them also removes DWNDO's sign-ins from
 ; Windows Credential Manager (dwndo --forget-sign-ins).
 
@@ -47,7 +47,6 @@ OutputBaseFilename=DWNDO-{#AppVersion}-setup
 ; solid archive. A few MB smaller; building needs about 750 MB of memory, installing 64 MB.
 Compression=lzma2/ultra64
 SolidCompression=yes
-ChangesAssociations=yes
 ; A running DWNDO is asked to quit by [Code] (it holds the mutex DWNDO.Running);
 ; AppMutex isn't used because it would refuse to start before that. Restart Manager is the
 ; fallback for anything else holding the files (a browser running the host).
@@ -70,7 +69,6 @@ SignedUninstaller=yes
 
 [CustomMessages]
 lang_en.TaskBrowser=Set up &browser integration (Chrome, Edge, Brave, Firefox)
-lang_en.TaskTorrents=Open .&torrent files and magnet links with {#AppName}
 lang_en.TaskStartup=Start {#AppName} when &Windows starts
 lang_en.TaskGroupOther=Other:
 lang_en.Launch=Start {#AppName}
@@ -78,7 +76,6 @@ lang_en.KeepData=Also delete your download list and settings?%n%nYour downloaded
 
 [Tasks]
 Name: "browser"; Description: "{cm:TaskBrowser}"
-Name: "torrents"; Description: "{cm:TaskTorrents}"
 Name: "startup"; Description: "{cm:TaskStartup}"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:TaskGroupOther}"; Flags: unchecked
 
@@ -86,7 +83,6 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#Bin}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion {#SignFlag}
 Source: "{#Bin}\{#HostExe}"; DestDir: "{app}"; Flags: ignoreversion {#SignFlag}
 Source: "{#Bin}\dwndo-cli.exe"; DestDir: "{app}"; Flags: ignoreversion {#SignFlag}
-Source: "{#Bin}\dwndo-mcp.exe"; DestDir: "{app}"; Flags: ignoreversion {#SignFlag}
 ; The extension, for "Load unpacked" (Chromium) and about:debugging (Firefox) until it is in
 ; the stores.
 Source: "{#Root}\target\extension\chromium\*"; DestDir: "{app}\extension\chromium"; Flags: ignoreversion recursesubdirs
@@ -106,16 +102,6 @@ Root: HKCU; Subkey: "Software\DWNDO"; ValueType: string; ValueName: "InstallLang
 ; Start with Windows: the same value Options -> "Launch on startup" writes and reads, with the
 ; argument that starts DWNDO in the notification area (#226; win32.rs startup_command).
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "DWNDO"; ValueData: """{app}\{#AppExe}"" /startup"; Flags: uninsdeletevalue; Tasks: startup
-; .torrent files and magnet links (HKA: the user's or everyone's classes, as installed).
-Root: HKA; Subkey: "Software\Classes\DWNDO.torrent"; ValueType: string; ValueName: ""; ValueData: "Torrent file"; Flags: uninsdeletekey; Tasks: torrents
-Root: HKA; Subkey: "Software\Classes\DWNDO.torrent\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExe},0"; Tasks: torrents
-Root: HKA; Subkey: "Software\Classes\DWNDO.torrent\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""; Tasks: torrents
-Root: HKA; Subkey: "Software\Classes\.torrent"; ValueType: string; ValueName: ""; ValueData: "DWNDO.torrent"; Flags: uninsdeletekeyifempty; Tasks: torrents
-Root: HKA; Subkey: "Software\Classes\.torrent\OpenWithProgids"; ValueType: string; ValueName: "DWNDO.torrent"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: torrents
-Root: HKA; Subkey: "Software\Classes\magnet"; ValueType: string; ValueName: ""; ValueData: "URL:Magnet link"; Tasks: torrents
-Root: HKA; Subkey: "Software\Classes\magnet"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Tasks: torrents
-Root: HKA; Subkey: "Software\Classes\magnet\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExe},0"; Tasks: torrents
-Root: HKA; Subkey: "Software\Classes\magnet\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""; Tasks: torrents
 
 [Run]
 Filename: "{app}\{#HostExe}"; Parameters: "--register"; Flags: runhidden; Tasks: browser; Check: not IsAdminInstallMode
@@ -171,16 +157,6 @@ begin
   Result := True;
 end;
 
-{ Remove a class key only while it still points at us (another program may have taken over
-  magnet links or .torrent files since). }
-procedure ForgetIfOurs(Key, Ours: String);
-var
-  Value: String;
-begin
-  if RegQueryStringValue(HKA, Key + '\shell\open\command', '', Value) and (Pos(Lowercase(Ours), Lowercase(Value)) > 0) then
-    RegDeleteKeyIncludingSubkeys(HKA, Key);
-end;
-
 { Asked before the files go (the sign-ins are removed by DWNDO itself), the list and settings
   removed after. A silent uninstall keeps both. }
 var
@@ -188,15 +164,12 @@ var
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  Value, Data: String;
+  Data: String;
   Code: Integer;
 begin
   Data := ExpandConstant('{userappdata}\dwndo');
   if CurUninstallStep = usUninstall then
   begin
-    ForgetIfOurs('Software\Classes\magnet', ExpandConstant('{app}\{#AppExe}'));
-    if RegQueryStringValue(HKA, 'Software\Classes\.torrent', '', Value) and (Value = 'DWNDO.torrent') then
-      RegDeleteValue(HKA, 'Software\Classes\.torrent', '');
     RemoveData := False;
     if DirExists(Data) and not UninstallSilent() then
       RemoveData := MsgBox(CustomMessage('KeepData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;

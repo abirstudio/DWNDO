@@ -85,3 +85,7 @@ jobs:
 
       - name: Check the packages
         run: node tools/extension/check-pack.mjs
+
+      - name: Check the installer's scope
+        shell: pwsh
+        run: pwsh -File tools/installer/check-scope.ps1
