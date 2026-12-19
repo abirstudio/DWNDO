@@ -14,7 +14,6 @@ mod errors;
 mod extension;
 mod fileicons;
 mod find;
-mod headless;
 mod help;
 mod i18n;
 mod icons;
@@ -203,11 +202,6 @@ fn main() -> std::process::ExitCode {
     // the system's keychain with it (#44).
     if std::env::args().nth(1).as_deref() == Some("--forget-sign-ins") {
         return secrets::forget_all();
-    }
-    // A server (#157): the app without a window.
-    let all: Vec<String> = std::env::args().skip(1).collect();
-    if headless::asked(&all) {
-        return headless::main(all);
     }
     match app() {
         Ok(()) => std::process::ExitCode::SUCCESS,

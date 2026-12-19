@@ -18,14 +18,14 @@ bin="$root/target/release"
 version="$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' "$root/Cargo.toml" | head -1)"
 [ -n "$version" ] || { echo "no version in Cargo.toml" >&2; exit 1; }
 name="DWNDO-$version-linux-x86_64"
-programs=(dwndo dwndo-nmhost dwndo-cli dwndo-mcp)
+programs=(dwndo dwndo-nmhost dwndo-cli)
 
 if [ "${1:-}" != "--no-build" ]; then
   # The build machine's paths out of the programs (#25): panic locations and debug info say
   # "cargo/..." for cargo's folder and "mdm/..." for this checkout. Encoded flags (unit separators),
   # as those paths may hold spaces.
   CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo"$'\x1f'"--remap-path-prefix=$root=mdm" \
-    cargo build --release -p mdm-app -p mdm-nmhost -p mdm-cli -p mdm-mcp
+    cargo build --release -p mdm-app -p mdm-nmhost -p mdm-cli
 fi
 pwsh -NoProfile -File "$root/tools/extension/pack.ps1"
 
@@ -139,7 +139,6 @@ cp -a "$system/." %{buildroot}/
 /usr/bin/dwndo
 /usr/bin/dwndo-nmhost
 /usr/bin/dwndo-cli
-/usr/bin/dwndo-mcp
 /usr/share/applications/dwndo.desktop
 /usr/share/icons/hicolor/256x256/apps/dwndo.png
 /usr/share/dwndo

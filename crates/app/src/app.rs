@@ -459,9 +459,6 @@ pub struct App {
     at_login_icon: Option<Instant>,
     at_login_checked: Option<Instant>,
     exiting: bool,
-    /// Run without a window (`--headless`, #157): nothing is shown or asked; what arrives is
-    /// added without a window.
-    headless: bool,
     /// Clipboard watching (Options → General): the text last seen (outer None: not looked
     /// yet) and when.
     clip_seen: Option<Option<String>>,
@@ -706,21 +703,6 @@ fn category_icon(c: Category) -> IconKey {
 }
 
 impl App {
-    /// For a run without a window (#157): downloads go to `downloads` when given (a server's
-    /// share), and nothing waits for an answer from someone at the computer.
-    pub fn headless(mut self, downloads: Option<PathBuf>) -> Self {
-        self.headless = true;
-        if let Some(d) = downloads {
-            self.downloads = d;
-        }
-        self
-    }
-
-    /// Asked to quit (File → Exit, `/exit`, the Scheduler's "Exit when done").
-    pub fn wants_exit(&self) -> bool {
-        self.exiting || self.exit_requested
-    }
-
     pub fn new(
         ctx: &egui::Context,
         rt: tokio::runtime::Handle,
@@ -909,7 +891,6 @@ impl App {
             at_login_icon: None,
             at_login_checked: None,
             exiting: false,
-            headless: false,
             confirm_delete: None,
             confirm_queue_delete: None,
             confirm_redownload: None,
@@ -1643,18 +1624,6 @@ impl App {
     fn handle_command(&mut self, cmd: ipc::Command, ctx: &egui::Context) {
         if cmd.exit {
             self.run(Cmd::Exit, None, ctx);
-            return;
-        }
-        // Without a window (#157): an address is added as a paired device's is (no Download
-        // File Info); nothing else opens anything.
-        if self.headless {
-            if cmd.start_queue {
-                self.start_queue(0);
-            }
-            if cmd.url.is_some() {
-                let answer = self.add_command_silently(cmd);
-                tracing::info!("headless: added: {answer}");
-            }
             return;
         }
         // The startup entry's (#226): this start began in the tray (main.rs), or DWNDO already
@@ -2674,81 +2643,6 @@ impl App {
             });
         }
         free
-    }
-
-    /// A download the command line sent without a window (`--headless`, #157): an address added
-    /// as a silent command line's is, in the category and queue it chose (by file type, and
-    /// started now, when it chose none). No window opens. Answered with its id.
-    fn add_command_silently(&mut self, cmd: ipc::Command) -> String {
-        use ipc::api::{AddAnswer, ErrorAnswer, line};
-        let fail = |code: &str, error: &str| {
-            line(&ErrorAnswer {
-                error: error.into(),
-                code: Some(code.into()),
-            })
-        };
-        let category = match cmd.category.as_deref() {
-            None => None,
-            Some(key) => match Category::all().into_iter().find(|c| c.key() == key) {
-                Some(c) => Some(c),
-                None => return fail("unknown-category", "no such category"),
-            },
-        };
-        let queue = match cmd.queue.as_deref() {
-            None => None,
-            Some(name) => match self.queues.iter().position(|q| q.name == name) {
-                Some(q) => Some(q),
-                None => return fail("unknown-queue", "no such queue"),
-            },
-        };
-        // Later: in the queue chosen, else the main queue; else started now.
-        let queue = cmd.later.then(|| queue.unwrap_or(0));
-        let text = cmd.url.clone().unwrap_or_default();
-        let Some(url) = url::Url::parse(text.trim())
-            .ok()
-            .filter(mdm_engine::supported)
-        else {
-            return fail("unsupported", "not an address DWNDO downloads");
-        };
-        // Already in the list: no one at the computer to ask, so Options' choice, with "ask"
-        // taken as "add it again" (under a numbered name).
-        if let Some(dup) = self.items.iter().find(|i| i.url == url).map(|i| i.id) {
-            match self.settings.duplicate_action {
-                2 => self.overwrite(dup),
-                3 => {
-                    return line(&AddAnswer {
-                        id: Some(dup),
-                        pending: false,
-                    });
-                }
-                _ => {}
-            }
-        }
-        let name = mdm_engine::naming::sanitize(&mdm_engine::naming::file_name(None, &url));
-        let category = category.unwrap_or_else(|| Category::of(&name));
-        let dir = self.settings.category_dir(category, &self.downloads);
-        let dest = mdm_engine::naming::destination(&dir, &name);
-        let id = self.push_item(
-            url,
-            dest,
-            category,
-            String::new(),
-            None,
-            None,
-            cmd,
-            // i18n: where a download came from (its Properties): an address from the command line
-            crate::i18n::mark("from the command line"),
-        );
-        self.name_guessed(id, true);
-        match queue {
-            Some(q) => self.queues[q].items.push(id),
-            None => self.start(id, false),
-        }
-        self.dirty = true;
-        line(&AddAnswer {
-            id: Some(id),
-            pending: false,
-        })
     }
 
     /// The automation API's actions on downloads by id: pause one running, start one stopped,
@@ -5614,7 +5508,7 @@ impl eframe::App for App {
 }
 
 impl App {
-    /// What runs at every frame, window or not (`logic`, and a headless run's loop).
+    /// What runs at every frame, before the window's pass.
     pub fn tick(&mut self, ctx: &egui::Context) {
         // The freeze watchdog times this as it times `ui` (crash.rs): a command or the clock
         // that hangs is reported too, minimized or not (#202).
@@ -5638,9 +5532,7 @@ impl App {
         // the taskbar's progress all stood still until the window was restored.
         crate::settings::share_proxy(self.settings.proxy());
         crate::settings::share_dns(self.settings.dns());
-        if !self.headless {
-            self.follow_assistive_technology(ctx);
-        }
+        self.follow_assistive_technology(ctx);
         self.network_adapter_tick(ctx);
         self.poll(ctx);
         // What failed in any window, told here (dialogs::tell).
@@ -5648,15 +5540,12 @@ impl App {
             self.notice = Some((title, text));
         }
         self.apply_global_limit();
-        // A server (#157) has no screen, clipboard or tray, and is updated by its image.
-        if !self.headless {
-            self.auto_update_check(ctx);
-            self.watch_clipboard(ctx);
-            self.tray(ctx);
-            // The taskbar button's green bar: everything running, as one.
-            #[cfg(windows)]
-            crate::win32::taskbar_progress(crate::MAIN_TITLE, self.overall_progress());
-        }
+        self.auto_update_check(ctx);
+        self.watch_clipboard(ctx);
+        self.tray(ctx);
+        // The taskbar button's green bar: everything running, as one.
+        #[cfg(windows)]
+        crate::win32::taskbar_progress(crate::MAIN_TITLE, self.overall_progress());
         if self
             .ticked
             .is_none_or(|t| t.elapsed() > Duration::from_secs(2))

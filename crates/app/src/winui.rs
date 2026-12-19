@@ -6415,7 +6415,7 @@ mod tests {
         out.textures_delta.clear();
     }
 
-    /// A row list drawn headless with AccessKit on: its rows' nodes (role, name, place in the
+    /// A row list drawn without a window with AccessKit on: its rows' nodes (role, name, place in the
     /// list) and the list's state after the frame.
     struct Drawn {
         rows: Vec<(egui::accesskit::NodeId, String, usize, usize)>,
