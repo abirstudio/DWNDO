@@ -681,7 +681,7 @@ pub fn queues_view(app: &mut App, ui: &mut Ui, content_rect: Rect) {
 
     // What runs and what waits, in order.
     let mut ly = y + 140.0;
-    let mut section = |painter: &Painter, ly: &mut f32, title: &str, list: &[model::Download]| {
+    let section = |painter: &Painter, ly: &mut f32, title: &str, list: &[model::Download]| {
         paint::micro(painter, pos2(x, *ly), Align2::LEFT_TOP, title, &p);
         *ly += 20.0;
         if list.is_empty() {
