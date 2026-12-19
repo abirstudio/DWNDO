@@ -28,6 +28,7 @@ fn bad(e: impl std::fmt::Display) -> Error {
 
 /// Whether `exe` is the one-file build, which earlier versions of DWNDO installed: nothing beside
 /// it. It is treated as not installed, so DWNDO gets the folder build in its place.
+#[allow(dead_code)]
 pub(crate) fn one_file_build(exe: &Path) -> bool {
     !exe.with_file_name(INTERNAL).is_dir()
 }

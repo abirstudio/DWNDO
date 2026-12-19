@@ -36,7 +36,6 @@ mdm-engine.workspace = true
 mdm-geo.workspace = true
 mdm-ipc.workspace = true
 mdm-tools.workspace = true
-mdm-torrent.workspace = true
 open.workspace = true
 reqwest.workspace = true
 serde.workspace = true

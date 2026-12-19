@@ -1,36 +1,22 @@
-//! Verified, pinned installs of helper tools (D-011). yt-dlp is never updated by itself
-//! (`yt-dlp -U`): we fetch a release from its GitHub page, verify its `SHA2-256SUMS` against
-//! yt-dlp's OpenPGP signing key (pinned in `keys/yt-dlp.asc`), verify the program against that
-//! list, install it next to earlier versions (`tools/yt-dlp/<version>/`), switch to it
-//! atomically, never downgrade, and keep the previous version for rollback.
+//! Verified downloads of DWNDO's own releases (D-011): the release's `SHA256SUMS.txt` is
+//! checked against DWNDO's OpenPGP release key (pinned in `keys/mdm-release.asc`), and every
+//! downloaded file against that signed list.
 
-pub mod chosen;
-pub mod ffmpeg;
-pub mod gallery;
 mod macos;
 mod openpgp;
-pub mod pages;
-pub mod playlist;
 pub mod proc;
-pub mod relay;
-pub mod resolve;
 pub mod servers;
 pub mod update;
-pub mod video;
 
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-/// yt-dlp's release signing key, from its repository (`public.key`).
-const YTDLP_KEY: &str = include_str!("../keys/yt-dlp.asc");
 /// DWNDO's release signing key (Ed25519, fingerprint
 /// 5826D399249DE856EA087D802E293C28E8A69D74): release.yml signs each release's SHA256SUMS.txt
 /// with it (the DWNDO_RELEASE_KEY secret), and DWNDO updates itself only from a list it signed.
 const DWNDO_KEY: &str = include_str!("../keys/mdm-release.asc");
-/// Where releases come from.
-const RELEASES: &str = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest";
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -46,16 +32,6 @@ pub enum Error {
     Missing(String),
     #[error("unexpected release data: {0}")]
     BadRelease(String),
-    /// A program chosen as yt-dlp or ffmpeg (`chosen`) didn't answer as one.
-    #[error("this program isn't {0}")]
-    NotTheProgram(&'static str),
-    /// A program chosen as a helper is a release DWNDO can't drive (#236: gallery-dl before 1.20).
-    #[error("{name} {version} is too old: it needs {oldest} or newer")]
-    TooOld {
-        name: &'static str,
-        version: String,
-        oldest: &'static str,
-    },
     /// DWNDO's engine could not download it (its own words).
     #[error("{0}")]
     Download(String),
@@ -64,34 +40,11 @@ pub enum Error {
     Adapter(#[from] mdm_engine::NetError),
 }
 
-/// An installed tool.
+/// An installed helper release.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Installed {
     pub version: String,
     pub exe: PathBuf,
-}
-
-/// `<data dir>/tools`.
-pub fn tools_dir() -> Option<PathBuf> {
-    mdm_ipc::data_dir().map(|d| d.join("tools"))
-}
-
-/// yt-dlp's file name for this platform in its releases. On macOS, its folder build: why, in
-/// `macos`.
-pub fn ytdlp_asset() -> &'static str {
-    if cfg!(windows) {
-        "yt-dlp.exe"
-    } else if cfg!(target_os = "macos") {
-        "yt-dlp_macos.zip"
-    } else {
-        "yt-dlp_linux"
-    }
-}
-
-/// Whether `sums` carries a valid signature `sig` (binary OpenPGP) by yt-dlp's key or one of its
-/// subkeys.
-pub fn signed_by_ytdlp(sums: &[u8], sig: &[u8]) -> bool {
-    signed_by(YTDLP_KEY, sums, sig)
 }
 
 /// Whether `sums` (a release's SHA256SUMS.txt) carries a valid signature `sig` by Mister
@@ -145,11 +98,11 @@ pub(crate) async fn signed_list(
     Ok(String::from_utf8_lossy(&sums).into_owned())
 }
 
-/// DWNDO's own name, sent when it fetches its helpers and its updates.
+/// DWNDO's own name, sent when it fetches its updates.
 pub const USER_AGENT: &str = concat!("DWNDO/", env!("CARGO_PKG_VERSION"));
 
-/// How DWNDO downloads its helpers and its updates: through its own engine (several connections,
-/// resumable), as DWNDO itself, through `proxy` (Options → Proxy / Socks).
+/// How DWNDO downloads its updates: through its own engine (several connections, resumable), as
+/// DWNDO itself, through `proxy` (Options -> Proxy / Socks).
 pub fn net(proxy: mdm_engine::Proxy) -> mdm_engine::Options {
     mdm_engine::Options {
         user_agent: USER_AGENT.to_owned(),
@@ -228,106 +181,9 @@ pub fn sum_for(sums: &str, name: &str) -> Option<[u8; 32]> {
     })
 }
 
-/// The yt-dlp to use: the person's own (`chosen`), else DWNDO's install in `dir`
-/// (`dir/yt-dlp/current.json`), if any and still there.
-pub fn installed(dir: &Path) -> Option<Installed> {
-    chosen::chosen(dir, chosen::Helper::YtDlp).or_else(|| own_ytdlp(dir))
-}
-
-fn own_ytdlp(dir: &Path) -> Option<Installed> {
-    let text = std::fs::read(dir.join("yt-dlp").join("current.json")).ok()?;
-    let i: Installed = serde_json::from_slice(&text).ok()?;
-    // macOS: the one-file build earlier versions installed can't run from a downloaded app (`macos`).
-    if cfg!(target_os = "macos") && macos::one_file_build(&i.exe) {
-        return None;
-    }
-    i.exe.is_file().then_some(i)
-}
-
-/// Versions are release dates (`2026.10.26`, maybe `.1`): numeric parts compare in order.
-pub(crate) fn newer(a: &str, b: &str) -> bool {
-    let parts = |v: &str| -> Vec<u64> { v.split('.').filter_map(|p| p.parse().ok()).collect() };
-    parts(a) > parts(b)
-}
-
-#[derive(Deserialize)]
-struct Release {
-    tag_name: String,
-    assets: Vec<Asset>,
-}
-
-#[derive(Deserialize)]
-struct Asset {
-    name: String,
-    browser_download_url: String,
-}
-
-/// Install the latest yt-dlp release into `dir` unless the installed one is as new, the program
-/// downloaded with DWNDO's engine (`net`), counted into `progress`. Returns what is installed
-/// afterwards.
-pub async fn install_latest(
-    dir: &Path,
-    net: &mdm_engine::Options,
-    progress: Option<&update::Progress>,
-) -> Result<Installed, Error> {
-    // The person's own copy: theirs to update (#51).
-    if let Some(mine) = chosen::chosen(dir, chosen::Helper::YtDlp) {
-        return Ok(mine);
-    }
-    let client = mdm_engine::net::client_builder(&net.dns, &net.route, RELEASES)?
-        .user_agent(USER_AGENT)
-        .build()?;
-    let body = client
-        .get(RELEASES)
-        .send()
-        .await?
-        .error_for_status()?
-        .bytes()
-        .await?;
-    let release: Release =
-        serde_json::from_slice(&body).map_err(|e| Error::BadRelease(e.to_string()))?;
-    if let Some(current) = own_ytdlp(dir)
-        && !newer(&release.tag_name, &current.version)
-    {
-        return Ok(current); // never the same again, never older
-    }
-    let url = |name: &str| {
-        release
-            .assets
-            .iter()
-            .find(|a| a.name == name)
-            .map(|a| a.browser_download_url.clone())
-            .ok_or_else(|| Error::Missing(name.to_owned()))
-    };
-    let sums = signed_list(
-        &client,
-        &url("SHA2-256SUMS")?,
-        &url("SHA2-256SUMS.sig")?,
-        signed_by_ytdlp,
-    )
-    .await?;
-    let asset = ytdlp_asset();
-    let expected =
-        sum_for(&sums, asset).ok_or_else(|| Error::Missing(format!("checksum for {asset}")))?;
-    let exe_url = url(asset)?;
-    let root = dir.join("yt-dlp");
-    std::fs::create_dir_all(&root)?;
-    // Named by its checksum: one release's cut-off download resumes, never another's.
-    let download = root.join(format!("yt-dlp-{}.download", hex::encode(&expected[..8])));
-    fetch_verified(&exe_url, &download, expected, net, progress).await?;
-    let program = std::fs::read(&download)?;
-    let _ = std::fs::remove_file(&download);
-    if Sha256::digest(&program).as_slice() != expected {
-        return Err(Error::BadChecksum);
-    }
-    #[cfg(target_os = "macos")]
-    return macos::put_folder(dir, &release.tag_name, &program);
-    #[cfg(not(target_os = "macos"))]
-    put(dir, "yt-dlp", &release.tag_name, asset, &program, &exe_url)
-}
-
 /// Install verified `program` as `version` of `tool` (`dir/<tool>/<version>/<asset>`) and make it
 /// current (atomically), keeping the previous version for rollback and removing older ones.
+#[allow(dead_code)]
 pub(crate) fn put(
     dir: &Path,
     tool: &str,
@@ -361,6 +217,7 @@ pub(crate) fn put(
 
 /// Make `now` (installed in `root/<version>/`) the current version of a tool: `current.json`
 /// switched atomically, the previous version kept for rollback, older ones removed.
+#[allow(dead_code)]
 pub(crate) fn make_current(root: &Path, now: Installed) -> Result<Installed, Error> {
     let previous = std::fs::read(root.join("current.json"))
         .ok()
@@ -403,60 +260,43 @@ pub(crate) fn mark_downloaded(path: &Path, from: &str) {
 mod tests {
     use super::*;
 
-    const SUMS: &[u8] = include_bytes!("../tests/fixtures/SHA2-256SUMS");
-    const SIG: &[u8] = include_bytes!("../tests/fixtures/SHA2-256SUMS.sig");
-
-    #[test]
-    fn a_real_release_checksum_list_is_signed_by_the_pinned_key() {
-        assert!(signed_by_ytdlp(SUMS, SIG));
-    }
+    const DWNDO_SUMS: &[u8] = include_bytes!("../tests/fixtures/mdm-SHA256SUMS.txt");
+    const DWNDO_SIG: &[u8] = include_bytes!("../tests/fixtures/mdm-SHA256SUMS.txt.sig");
 
     #[test]
     fn mdm_releases_are_checked_against_mdms_own_key() {
-        let sums = include_bytes!("../tests/fixtures/mdm-SHA256SUMS.txt");
-        let sig = include_bytes!("../tests/fixtures/mdm-SHA256SUMS.txt.sig");
-        assert!(signed_by_mdm(sums, sig));
-        let mut forged = sums.to_vec();
+        assert!(signed_by_mdm(DWNDO_SUMS, DWNDO_SIG));
+        let mut forged = DWNDO_SUMS.to_vec();
         forged[0] = if forged[0] == b'0' { b'1' } else { b'0' };
-        assert!(!signed_by_mdm(&forged, sig));
-        // Each key signs for itself only.
-        assert!(!signed_by_ytdlp(sums, sig));
-        assert!(!signed_by_mdm(SUMS, SIG));
+        assert!(!signed_by_mdm(&forged, DWNDO_SIG));
     }
 
     #[test]
     fn a_changed_list_fails_the_signature() {
-        let mut forged = SUMS.to_vec();
+        let mut forged = DWNDO_SUMS.to_vec();
         forged[0] = if forged[0] == b'0' { b'1' } else { b'0' };
-        assert!(!signed_by_ytdlp(&forged, SIG));
-        assert!(!signed_by_ytdlp(SUMS, b"not a signature"));
+        assert!(!signed_by_mdm(&forged, DWNDO_SIG));
+        assert!(!signed_by_mdm(DWNDO_SUMS, b"not a signature"));
     }
 
     #[test]
     fn checksums_by_name() {
-        let sums = String::from_utf8_lossy(SUMS);
-        let exe = sum_for(&sums, "yt-dlp.exe").unwrap();
+        let sums = String::from_utf8_lossy(DWNDO_SUMS);
+        let hash = sum_for(&sums, "MisterDownloadManager-9.9.9-x64.zip").unwrap();
         assert_eq!(
-            hex::encode(exe),
-            "f5389d3698ecde4ef06f4e6b1ce0294fe9ac1396228c8990b8d3416d6d177a7d"
+            hex::encode(hash),
+            "2eddadba2b023b1994268e17f4fa20f1043bb807b52e76d47424271d9998adb2"
         );
-        assert!(sum_for(&sums, "yt-dlp.ex").is_none());
-    }
-
-    #[test]
-    fn versions_compare_as_dates() {
-        assert!(newer("2026.10.26", "2026.9.30"));
-        assert!(newer("2026.10.26.1", "2026.10.26"));
-        assert!(!newer("2026.10.26", "2026.10.26"));
+        assert!(sum_for(&sums, "MisterDownloadManager-9.9.9-x64.zi").is_none());
     }
 
     #[test]
     fn installs_switch_and_keep_one_previous_version() {
         let dir = tempfile::tempdir().unwrap();
-        let name = "yt-dlp-test-program";
+        let name = "helper-test-program";
         put(
             dir.path(),
-            "yt-dlp",
+            "helper",
             "2026.01.01",
             name,
             b"one",
@@ -465,7 +305,7 @@ mod tests {
         .unwrap();
         put(
             dir.path(),
-            "yt-dlp",
+            "helper",
             "2026.02.01",
             name,
             b"two",
@@ -474,24 +314,23 @@ mod tests {
         .unwrap();
         let now = put(
             dir.path(),
-            "yt-dlp",
+            "helper",
             "2026.03.01",
             name,
             b"three",
             "https://x/",
         )
         .unwrap();
-        // macOS installs the folder build (`macos`), with a folder beside the program.
-        #[cfg(target_os = "macos")]
-        std::fs::create_dir_all(now.exe.with_file_name("_internal")).unwrap();
-        assert_eq!(installed(dir.path()).unwrap(), now);
+        let root = dir.path().join("helper");
+        let current: Installed =
+            serde_json::from_slice(&std::fs::read(root.join("current.json")).unwrap()).unwrap();
+        assert_eq!(current, now);
         assert_eq!(std::fs::read(&now.exe).unwrap(), b"three");
-        let root = dir.path().join("yt-dlp");
         assert!(
             root.join("2026.02.01").is_dir(),
             "the previous version stays"
         );
         assert!(!root.join("2026.01.01").exists(), "older ones go");
-        assert!(put(dir.path(), "yt-dlp", "../evil", name, b"x", "https://x/").is_err());
+        assert!(put(dir.path(), "helper", "../evil", name, b"x", "https://x/").is_err());
     }
 }

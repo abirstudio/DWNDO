@@ -18,7 +18,6 @@ mdm-geo = { path = "crates/geo" }
 mdm-ipc = { path = "crates/ipc" }
 mdm-labserver = { path = "crates/labserver" }
 mdm-tools = { path = "crates/tools" }
-mdm-torrent = { path = "crates/torrent" }
 
 # storytold craft-libs (D-003), pinned by commit.
 craft-atomic = { git = "https://github.com/storytold/craft-libs", rev = "1a11a4897865f7410c40d25ca6e452ce399a1a2c" }
@@ -32,8 +31,6 @@ egui = "0.37.0"
 egui_extras = { version = "0.37.0", features = ["svg", "image"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 dirs = "7.0.0"
-# Gzipped IP blocklists, read to convert them for librqbit (crates/torrent blocklist.rs).
-flate2 = "1.1.10"
 arboard ={ version = "3.7.0", default-features = false }
 windows-sys = { version = "0.61.2", features = [
     "Win32_Foundation",
@@ -95,7 +92,7 @@ rustls-platform-verifier = "0.7.1"
 hickory-resolver = { version = "0.26.3", default-features = false, features = ["tokio", "tls-aws-lc-rs", "https-aws-lc-rs", "rustls-platform-verifier"] }
 # Network adapter binding (#35, crates/engine/src/net.rs): sockets held to a device (Linux) or
 # an interface index (macOS) need socket2's "all"; the adapter list; the system proxy resolved
-# before a bound client is built. All three are already in the tree (tokio, hyper, librqbit).
+# before a bound client is built. All three are already in the tree (tokio, hyper).
 socket2 = { version = "0.6.5", features = ["all"] }
 network-interface = "2.0.5"
 hyper-util = { version = "0.1.21", default-features = false, features = ["client-proxy-system"] }
@@ -181,22 +178,6 @@ debug = "line-tables-only"
 # window built hidden stays hidden after its first frame (a start with the session waits in the
 # notification area, #226); a monitor that has just gone away has no size instead of a panic (#335). craft-libs can take the same commits to share one egui again.
 [patch.crates-io]
-# librqbit 9.1.0 with per-torrent rate limits that change while a torrent runs (#39), and a
-# magnet lookup's progress counted (#92), and every socket bound to one address (`bind_ip`,
-# #143), and every HTTP client of a session built through DWNDO's TLS setup (`configure_http_client`:
-# a system without CA certificates), until upstream has them (ikatson/rqbit); every crate of that
-# repository from the same commit.
-librqbit = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ef50d87f4a9d5be9e3951b74f722433f9b46bd76" }
-librqbit-bencode = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ef50d87f4a9d5be9e3951b74f722433f9b46bd76" }
-librqbit-buffers = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ef50d87f4a9d5be9e3951b74f722433f9b46bd76" }
-librqbit-clone-to-owned = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ef50d87f4a9d5be9e3951b74f722433f9b46bd76" }
-librqbit-core = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ef50d87f4a9d5be9e3951b74f722433f9b46bd76" }
-librqbit-dht = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ef50d87f4a9d5be9e3951b74f722433f9b46bd76" }
-librqbit-lsd = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ef50d87f4a9d5be9e3951b74f722433f9b46bd76" }
-librqbit-peer-protocol = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ef50d87f4a9d5be9e3951b74f722433f9b46bd76" }
-librqbit-sha1-wrapper = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ef50d87f4a9d5be9e3951b74f722433f9b46bd76" }
-librqbit-tracker-comms = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ef50d87f4a9d5be9e3951b74f722433f9b46bd76" }
-librqbit-upnp = { git = "https://github.com/anefzaoui/rqbit.git", rev = "ef50d87f4a9d5be9e3951b74f722433f9b46bd76" }
 ecolor = { git = "https://github.com/anefzaoui/egui.git", rev = "d110a3ccf2f1710f3e67db3f910b18003732c1df" }
 emath = { git = "https://github.com/anefzaoui/egui.git", rev = "d110a3ccf2f1710f3e67db3f910b18003732c1df" }
 epaint = { git = "https://github.com/anefzaoui/egui.git", rev = "d110a3ccf2f1710f3e67db3f910b18003732c1df" }

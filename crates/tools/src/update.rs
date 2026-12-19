@@ -401,10 +401,10 @@ Connection: close
             .filter(|n| n.starts_with(setup))
             .collect();
         assert!(left.is_empty(), "{left:?}");
-        // A list signed by another key (yt-dlp's real one) is refused.
+        // A list whose signature isn't DWNDO's is refused.
         let base = serve(vec![
-            ("SHA256SUMS.txt", "SHA2-256SUMS"),
-            ("SHA256SUMS.txt.sig", "SHA2-256SUMS.sig"),
+            ("SHA256SUMS.txt", "mdm-SHA256SUMS.txt"),
+            ("SHA256SUMS.txt.sig", "mdm-SHA256SUMS.txt"),
             (zip, zip),
         ]);
         let err = fetch(&assets(&base), zip, dir.path(), &net, &Progress::default()).await;
