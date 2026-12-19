@@ -8,36 +8,6 @@
   "menu": {
     "message": "Laadi alla rakendusega DWNDO"
   },
-  "video_download": {
-    "message": "Laadi video alla"
-  },
-  "video_more": {
-    "message": "Rohkem valikuid"
-  },
-  "video_hide_here": {
-    "message": "Peida ainult selle video puhul"
-  },
-  "video_never_site": {
-    "message": "Mitte kunagi saidil $site$",
-    "placeholders": {
-      "site": {
-        "content": "$1",
-        "example": "example.com"
-      }
-    }
-  },
-  "video_settings": {
-    "message": "Nupu sätted..."
-  },
-  "video_sent": {
-    "message": "Saadetud rakendusse DWNDO"
-  },
-  "video_failed": {
-    "message": "DWNDO pole installitud või ei käivitunud"
-  },
-  "video_drag": {
-    "message": "Lohista video serva mööda, et seda liigutada"
-  },
   "menu_selected": {
     "message": "Laadi valitud lingid alla rakendusega DWNDO"
   },
@@ -157,89 +127,5 @@
   },
   "popup_alt": {
     "message": "Hoia all Alt-klahvi ja klõpsa lingil, et brauser selle alla laadiks."
-  },
-  "popup_media": {
-    "message": "Meedia sellel lehel"
-  },
-  "popup_media_none": {
-    "message": "Sellelt lehelt pole veel videot ega heli leitud. Esitage seda ja avage seejärel see uuesti."
-  },
-  "popup_media_streamed": {
-    "message": "Selle lehe mängija voogedastab videot tükkidena, seega pole ühtegi faili, mida loetleda. Osuta videole ja kasuta selle nuppu „Laadi video alla“."
-  },
-  "popup_media_store": {
-    "message": "Chrome'i veebipoe reeglid hoiavad selle lisandmooduli koopia selle saidi videotest eemal. „Abi“ ütleb, mida saad teha."
-  },
-  "popup_media_download": {
-    "message": "Laadi alla"
-  },
-  "popup_media_protected": {
-    "message": "Kaitstud"
-  },
-  "popup_media_live": {
-    "message": "Otseülekanne"
-  },
-  "video_off": {
-    "message": "Sellel saidil on allalaadimisnupp välja lülitatud"
-  },
-  "video_drm": {
-    "message": "Kaitstud videot ei saa salvestada"
-  },
-  "video_unnamed": {
-    "message": "Ei saa aru, mis video see on: ava video enda leht ja proovi seal"
-  },
-  "popup_send_to": {
-    "message": "Saada allalaadimised asukohta"
-  },
-  "popup_send_here": {
-    "message": "See arvuti"
-  },
-  "popup_send_remote": {
-    "message": "Muu DWNDO (server)"
-  },
-  "popup_remote_code": {
-    "message": "Sidumiskood"
-  },
-  "popup_remote_open": {
-    "message": "Ava see"
-  },
-  "popup_remote_pair": {
-    "message": "Seo"
-  },
-  "popup_remote_help": {
-    "message": "Avage selle aadress üks kord ja aktsepteerige selle sertifikaat, seejärel sisestage kood selle valikutest Options, Remote, Pair a device (või dwndo-cli pair)."
-  },
-  "status_remote": {
-    "message": "Allalaadimised lähevad asukohta $address$",
-    "placeholders": {
-      "address": {
-        "content": "$1",
-        "example": "https://192.168.1.10:8463/"
-      }
-    }
-  },
-  "remote_address": {
-    "message": "Sisestage selle https:// aadress."
-  },
-  "remote_unreachable": {
-    "message": "Pole kättesaadav. Avage selle aadress selles brauseris üks kord ja aktsepteerige selle sertifikaat, seejärel proovige uuesti."
-  },
-  "remote_wrong_code": {
-    "message": "Vale kood."
-  },
-  "remote_no_code": {
-    "message": "See ei näita praegu koodi: klõpsake seal esmalt nuppu Seo seade."
-  },
-  "remote_too_soon": {
-    "message": "Oodake hetk, seejärel proovige uuesti."
-  },
-  "remote_failed": {
-    "message": "See ei töötanud. Proovige uuesti."
-  },
-  "remote_device_name": {
-    "message": "Brauserilaiend"
-  },
-  "popup_media_title_name": {
-    "message": "Lisa meediafailide nimede ette lehe pealkiri"
   }
 }

@@ -50,16 +50,6 @@
                 "<all_urls>"
             ],
             "js": [
-                "video.js"
-            ],
-            "all_frames": true,
-            "run_at": "document_idle"
-        },
-        {
-            "matches": [
-                "<all_urls>"
-            ],
-            "js": [
                 "page.js"
             ],
             "all_frames": true,

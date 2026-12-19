@@ -8,36 +8,6 @@
   "menu": {
     "message": "Завантажити за допомогою DWNDO"
   },
-  "video_download": {
-    "message": "Завантажити відео"
-  },
-  "video_more": {
-    "message": "Інші параметри"
-  },
-  "video_hide_here": {
-    "message": "Приховати для цього відео"
-  },
-  "video_never_site": {
-    "message": "Ніколи не показувати на сайті $site$",
-    "placeholders": {
-      "site": {
-        "content": "$1",
-        "example": "example.com"
-      }
-    }
-  },
-  "video_settings": {
-    "message": "Налаштування кнопки..."
-  },
-  "video_sent": {
-    "message": "Надіслано до DWNDO"
-  },
-  "video_failed": {
-    "message": "DWNDO не встановлено або не запущено"
-  },
-  "video_drag": {
-    "message": "Перетягніть, щоб перемістити вздовж краю відео"
-  },
   "menu_selected": {
     "message": "Завантажити вибрані посилання за допомогою DWNDO"
   },
@@ -157,89 +127,5 @@
   },
   "popup_alt": {
     "message": "Утримуйте Alt, натискаючи посилання, щоб браузер завантажив його."
-  },
-  "popup_media": {
-    "message": "Медіа на цій сторінці"
-  },
-  "popup_media_none": {
-    "message": "На цій сторінці ще не знайдено відео чи звуку. Відтворіть його, а потім відкрийте це знову."
-  },
-  "popup_media_streamed": {
-    "message": "Програвач цієї сторінки передає відео частинами, тому показати у списку нічого. Наведіть вказівник на відео і скористайтеся його кнопкою «Завантажити відео»."
-  },
-  "popup_media_store": {
-    "message": "Правила Інтернет-магазину Chrome тримають цю копію доповнення осторонь відео цього сайту. Що можна зробити, описано в «Довідці»."
-  },
-  "popup_media_download": {
-    "message": "Завантажити"
-  },
-  "popup_media_protected": {
-    "message": "Захищено"
-  },
-  "popup_media_live": {
-    "message": "Наживо"
-  },
-  "video_off": {
-    "message": "Кнопка завантаження вимкнена на цьому сайті"
-  },
-  "video_drm": {
-    "message": "Захищене відео: його неможливо зберегти"
-  },
-  "video_unnamed": {
-    "message": "Не вдалося визначити, що це за відео: відкрийте його власну сторінку і спробуйте там"
-  },
-  "popup_send_to": {
-    "message": "Надсилати завантаження до"
-  },
-  "popup_send_here": {
-    "message": "Цей комп’ютер"
-  },
-  "popup_send_remote": {
-    "message": "Інший DWNDO (сервер)"
-  },
-  "popup_remote_code": {
-    "message": "Код з’єднання"
-  },
-  "popup_remote_open": {
-    "message": "Відкрити"
-  },
-  "popup_remote_pair": {
-    "message": "З’єднати"
-  },
-  "popup_remote_help": {
-    "message": "Відкрийте його адресу один раз і прийміть його сертифікат, потім введіть код з його «Параметри», «Віддалений», «З’єднати пристрій» (або dwndo-cli pair)."
-  },
-  "status_remote": {
-    "message": "Завантаження надсилаються на $address$",
-    "placeholders": {
-      "address": {
-        "content": "$1",
-        "example": "https://192.168.1.10:8463/"
-      }
-    }
-  },
-  "remote_address": {
-    "message": "Введіть його https:// адресу."
-  },
-  "remote_unreachable": {
-    "message": "Недоступно. Відкрийте його адресу один раз у цьому браузері та прийміть його сертифікат, потім спробуйте ще раз."
-  },
-  "remote_wrong_code": {
-    "message": "Неправильний код."
-  },
-  "remote_no_code": {
-    "message": "Зараз він не показує код: спочатку натисніть «З’єднати пристрій» там."
-  },
-  "remote_too_soon": {
-    "message": "Зачекайте трохи, потім спробуйте ще раз."
-  },
-  "remote_failed": {
-    "message": "Не спрацювало. Спробуйте ще раз."
-  },
-  "remote_device_name": {
-    "message": "Розширення браузера"
-  },
-  "popup_media_title_name": {
-    "message": "Додавати заголовок сторінки перед назвами медіафайлів"
   }
 }

@@ -16,6 +16,12 @@ const ipc = readFileSync(new URL("crates/ipc/src/extension.rs", root), "utf8");
 const unpackedId = ipc.match(/UNPACKED_ID: &str = "([a-p]{32})"/)[1];
 const firefoxId = ipc.match(/FIREFOX_ID: &str = "([^"]+)"/)[1];
 
+// The source manifest must not package the removed video overlay; direct-file capture stays.
+const manifest = JSON.parse(readFileSync(new URL("extension/manifest.json", root), "utf8"));
+const scripts = (manifest.content_scripts || []).flatMap((c) => c.js || []);
+assert(!scripts.includes("video.js"), "video.js must not be packaged");
+assert(scripts.includes("page.js"), "direct-file capture script must stay");
+
 // A Chromium extension's ID: the first 32 hex digits of SHA-256 of its public key, 0-f as a-p.
 const idOf = (key) =>
   [...createHash("sha256").update(Buffer.from(key, "base64")).digest("hex").slice(0, 32)]

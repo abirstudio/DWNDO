@@ -8,36 +8,6 @@
   "menu": {
     "message": "Изтеглете с DWNDO"
   },
-  "video_download": {
-    "message": "Изтеглете видео"
-  },
-  "video_more": {
-    "message": "Още опции"
-  },
-  "video_hide_here": {
-    "message": "Не показвайте на този видеоклип"
-  },
-  "video_never_site": {
-    "message": "Никога на $site$",
-    "placeholders": {
-      "site": {
-        "content": "$1",
-        "example": "example.com"
-      }
-    }
-  },
-  "video_settings": {
-    "message": "Настройки на бутона..."
-  },
-  "video_sent": {
-    "message": "Изпратено до DWNDO"
-  },
-  "video_failed": {
-    "message": "DWNDO не е инсталиран или не е стартиран"
-  },
-  "video_drag": {
-    "message": "Плъзнете, за да го преместите по ръба на видеоклипа"
-  },
   "menu_selected": {
     "message": "Изтеглете избрани връзки с DWNDO"
   },
@@ -157,89 +127,5 @@
   },
   "popup_alt": {
     "message": "Задръжте Alt, докато щраквате върху връзка, за да позволите на браузъра да я изтегли."
-  },
-  "popup_media": {
-    "message": "Мултимедия на тази страница"
-  },
-  "popup_media_none": {
-    "message": "Все още не е намерено видео или звук на тази страница. Пуснете го, след което отворете това отново."
-  },
-  "popup_media_streamed": {
-    "message": "Плейърът на тази страница предава видеото на части, затова няма файл за показване. Посочете видеото и използвайте бутона му „Изтеглете видео“."
-  },
-  "popup_media_store": {
-    "message": "Правилата на Chrome Web Store държат това копие на добавката настрана от видеата на този сайт. „Помощ“ обяснява какво можете да направите."
-  },
-  "popup_media_download": {
-    "message": "Изтеглете"
-  },
-  "popup_media_protected": {
-    "message": "Защитено"
-  },
-  "popup_media_live": {
-    "message": "На живо"
-  },
-  "video_off": {
-    "message": "Бутонът за изтегляне е изключен за този сайт"
-  },
-  "video_drm": {
-    "message": "Защитено видео: не може да бъде записано"
-  },
-  "video_unnamed": {
-    "message": "Не може да се определи кое видео е това: отворете собствената му страница и опитайте там"
-  },
-  "popup_send_to": {
-    "message": "Изпращане на изтегляния до"
-  },
-  "popup_send_here": {
-    "message": "Този компютър"
-  },
-  "popup_send_remote": {
-    "message": "Друг DWNDO (сървър)"
-  },
-  "popup_remote_code": {
-    "message": "Код за сдвояване"
-  },
-  "popup_remote_open": {
-    "message": "Отворете го"
-  },
-  "popup_remote_pair": {
-    "message": "Сдвояване"
-  },
-  "popup_remote_help": {
-    "message": "Отворете адреса му веднъж и приемете сертификата му, след което въведете код от неговите Опции, Отдалечен, Сдвояване на устройство (или dwndo-cli pair)."
-  },
-  "status_remote": {
-    "message": "Изтеглянията отиват на $address$",
-    "placeholders": {
-      "address": {
-        "content": "$1",
-        "example": "https://192.168.1.10:8463/"
-      }
-    }
-  },
-  "remote_address": {
-    "message": "Въведете неговия https:// адрес."
-  },
-  "remote_unreachable": {
-    "message": "Не е достигнато. Отворете адреса му веднъж в този браузър и приемете сертификата му, след което опитайте отново."
-  },
-  "remote_wrong_code": {
-    "message": "Грешен код."
-  },
-  "remote_no_code": {
-    "message": "Сега не показва код: първо щракнете върху Сдвояване на устройство там."
-  },
-  "remote_too_soon": {
-    "message": "Изчакайте малко, след което опитайте отново."
-  },
-  "remote_failed": {
-    "message": "Не се получи. Опитайте отново."
-  },
-  "remote_device_name": {
-    "message": "Разширение на браузъра"
-  },
-  "popup_media_title_name": {
-    "message": "Добавяне на заглавието на страницата пред имената на медийните файлове"
   }
 }

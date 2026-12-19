@@ -8,36 +8,6 @@
   "menu": {
     "message": "Download med DWNDO"
   },
-  "video_download": {
-    "message": "Download video"
-  },
-  "video_more": {
-    "message": "Flere indstillinger"
-  },
-  "video_hide_here": {
-    "message": "Skjul på denne video"
-  },
-  "video_never_site": {
-    "message": "Aldrig på $site$",
-    "placeholders": {
-      "site": {
-        "content": "$1",
-        "example": "example.com"
-      }
-    }
-  },
-  "video_settings": {
-    "message": "Knapindstillinger..."
-  },
-  "video_sent": {
-    "message": "Sendt til DWNDO"
-  },
-  "video_failed": {
-    "message": "DWNDO er ikke installeret eller blev ikke startet"
-  },
-  "video_drag": {
-    "message": "Træk for at flytte den langs videoens kant"
-  },
   "menu_selected": {
     "message": "Download valgte links med DWNDO"
   },
@@ -157,89 +127,5 @@
   },
   "popup_alt": {
     "message": "Hold Alt nede, mens du klikker på et link, for at lade browseren hente det."
-  },
-  "popup_media": {
-    "message": "Medier på denne side"
-  },
-  "popup_media_none": {
-    "message": "Der er endnu ikke fundet video eller lyd på denne side. Afspil den, og åbn derefter dette igen."
-  },
-  "popup_media_streamed": {
-    "message": "Afspilleren på denne side streamer videoen i stykker, så der er ingen fil at vise. Peg på videoen, og brug dens knap Download video."
-  },
-  "popup_media_store": {
-    "message": "Chrome Webshops regler holder denne kopi af tilføjelsen væk fra videoerne på dette websted. Hjælp fortæller, hvad du kan gøre."
-  },
-  "popup_media_download": {
-    "message": "Download"
-  },
-  "popup_media_protected": {
-    "message": "Beskyttet"
-  },
-  "popup_media_live": {
-    "message": "Live"
-  },
-  "video_off": {
-    "message": "Downloadknappen er slået fra på dette websted"
-  },
-  "video_drm": {
-    "message": "Beskyttet video: den kan ikke gemmes"
-  },
-  "video_unnamed": {
-    "message": "Kan ikke se, hvilken video det er: Åbn videoens egen side, og prøv der"
-  },
-  "popup_send_to": {
-    "message": "Send downloads til"
-  },
-  "popup_send_here": {
-    "message": "Denne computer"
-  },
-  "popup_send_remote": {
-    "message": "En anden DWNDO (en server)"
-  },
-  "popup_remote_code": {
-    "message": "Parringskode"
-  },
-  "popup_remote_open": {
-    "message": "Åbn den"
-  },
-  "popup_remote_pair": {
-    "message": "Par"
-  },
-  "popup_remote_help": {
-    "message": "Åbn dens adresse én gang, og acceptér dens certifikat, og angiv derefter en kode fra dens Indstillinger, Fjernbetjening, Par en enhed (eller dwndo-cli pair)."
-  },
-  "status_remote": {
-    "message": "Downloads sendes til $address$",
-    "placeholders": {
-      "address": {
-        "content": "$1",
-        "example": "https://192.168.1.10:8463/"
-      }
-    }
-  },
-  "remote_address": {
-    "message": "Angiv dens https://-adresse."
-  },
-  "remote_unreachable": {
-    "message": "Ikke nået. Åbn dens adresse én gang i denne browser, og acceptér dens certifikat, og prøv derefter igen."
-  },
-  "remote_wrong_code": {
-    "message": "Forkert kode."
-  },
-  "remote_no_code": {
-    "message": "Den viser ingen kode nu: Klik først på Par en enhed der."
-  },
-  "remote_too_soon": {
-    "message": "Vent et øjeblik, og prøv derefter igen."
-  },
-  "remote_failed": {
-    "message": "Det virkede ikke. Prøv igen."
-  },
-  "remote_device_name": {
-    "message": "Browserudvidelse"
-  },
-  "popup_media_title_name": {
-    "message": "Tilføj sidens titel foran mediefilernes navne"
   }
 }

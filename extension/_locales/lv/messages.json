@@ -8,36 +8,6 @@
   "menu": {
     "message": "Lejupielādēt ar DWNDO"
   },
-  "video_download": {
-    "message": "Lejupielādēt video"
-  },
-  "video_more": {
-    "message": "Citas opcijas"
-  },
-  "video_hide_here": {
-    "message": "Paslēpt šajā video"
-  },
-  "video_never_site": {
-    "message": "Nekad vietnē $site$",
-    "placeholders": {
-      "site": {
-        "content": "$1",
-        "example": "example.com"
-      }
-    }
-  },
-  "video_settings": {
-    "message": "Pogas iestatījumi..."
-  },
-  "video_sent": {
-    "message": "Nosūtīts uz DWNDO"
-  },
-  "video_failed": {
-    "message": "DWNDO nav instalēts vai nav palaists"
-  },
-  "video_drag": {
-    "message": "Velciet, lai pārvietotu to gar video malu"
-  },
   "menu_selected": {
     "message": "Lejupielādēt atlasītās saites ar DWNDO"
   },
@@ -157,89 +127,5 @@
   },
   "popup_alt": {
     "message": "Turiet nospiestu Alt un noklikšķiniet uz saites, lai ļautu pārlūkprogrammai to lejupielādēt."
-  },
-  "popup_media": {
-    "message": "Multivide šajā lapā"
-  },
-  "popup_media_none": {
-    "message": "Šajā lapā vēl nav atrasts neviens video vai skaņa. Atskaņojiet to, pēc tam atveriet to vēlreiz."
-  },
-  "popup_media_streamed": {
-    "message": "Šīs lapas atskaņotājs straumē video pa daļām, tāpēc nav faila, ko parādīt sarakstā. Norādiet uz video un izmantojiet tā pogu “Lejupielādēt video”."
-  },
-  "popup_media_store": {
-    "message": "Chrome interneta veikala noteikumi tur šo papildinājuma kopiju tālāk no šīs vietnes video. Sadaļā “Palīdzība” ir teikts, ko varat darīt."
-  },
-  "popup_media_download": {
-    "message": "Lejupielādēt"
-  },
-  "popup_media_protected": {
-    "message": "Aizsargāts"
-  },
-  "popup_media_live": {
-    "message": "Tiešraide"
-  },
-  "video_off": {
-    "message": "Lejupielādes poga šajā vietnē ir izslēgta"
-  },
-  "video_drm": {
-    "message": "Aizsargāts video: to nevar saglabāt"
-  },
-  "video_unnamed": {
-    "message": "Nevar noteikt, kurš video tas ir: atveriet tā lapu un mēģiniet tur"
-  },
-  "popup_send_to": {
-    "message": "Sūtīt lejupielādes uz"
-  },
-  "popup_send_here": {
-    "message": "Šis dators"
-  },
-  "popup_send_remote": {
-    "message": "Cits DWNDO (serveris)"
-  },
-  "popup_remote_code": {
-    "message": "Savienošanas kods"
-  },
-  "popup_remote_open": {
-    "message": "Atvērt"
-  },
-  "popup_remote_pair": {
-    "message": "Savienot"
-  },
-  "popup_remote_help": {
-    "message": "Vienreiz atveriet tā adresi un pieņemiet tā sertifikātu, pēc tam ievadiet kodu no tā Iespējas, Attālināti, Savienot ierīci (vai dwndo-cli pair)."
-  },
-  "status_remote": {
-    "message": "Lejupielādes tiek sūtītas uz $address$",
-    "placeholders": {
-      "address": {
-        "content": "$1",
-        "example": "https://192.168.1.10:8463/"
-      }
-    }
-  },
-  "remote_address": {
-    "message": "Ievadiet tā https:// adresi."
-  },
-  "remote_unreachable": {
-    "message": "Nav sasniegts. Vienreiz atveriet tā adresi šajā pārlūkprogrammā un pieņemiet tā sertifikātu, pēc tam mēģiniet vēlreiz."
-  },
-  "remote_wrong_code": {
-    "message": "Nepareizs kods."
-  },
-  "remote_no_code": {
-    "message": "Tas tagad nerāda kodu: vispirms noklikšķiniet tur uz Savienot ierīci."
-  },
-  "remote_too_soon": {
-    "message": "Pagaidiet brīdi, tad mēģiniet vēlreiz."
-  },
-  "remote_failed": {
-    "message": "Tas nedarbojās. Mēģiniet vēlreiz."
-  },
-  "remote_device_name": {
-    "message": "Pārlūkprogrammas paplašinājums"
-  },
-  "popup_media_title_name": {
-    "message": "Pievienot lapas nosaukumu multivides failu nosaukumu priekšā"
   }
 }

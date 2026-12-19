@@ -8,36 +8,6 @@
   "menu": {
     "message": "Descărcați cu DWNDO"
   },
-  "video_download": {
-    "message": "Descărcați videoclipul"
-  },
-  "video_more": {
-    "message": "Mai multe opțiuni"
-  },
-  "video_hide_here": {
-    "message": "Ascundeți pe acest videoclip"
-  },
-  "video_never_site": {
-    "message": "Niciodată pe $site$",
-    "placeholders": {
-      "site": {
-        "content": "$1",
-        "example": "example.com"
-      }
-    }
-  },
-  "video_settings": {
-    "message": "Setări buton..."
-  },
-  "video_sent": {
-    "message": "Trimis la DWNDO"
-  },
-  "video_failed": {
-    "message": "DWNDO nu este instalat sau nu a pornit"
-  },
-  "video_drag": {
-    "message": "Trageți pentru a-l muta de-a lungul marginii videoclipului"
-  },
   "menu_selected": {
     "message": "Descărcați linkurile selectate cu DWNDO"
   },
@@ -157,89 +127,5 @@
   },
   "popup_alt": {
     "message": "Țineți apăsat Alt în timp ce faceți clic pe un link pentru a lăsa browserul să-l descarce."
-  },
-  "popup_media": {
-    "message": "Media pe această pagină"
-  },
-  "popup_media_none": {
-    "message": "Nu s-a găsit încă niciun videoclip sau sunet pe această pagină. Redați-l, apoi deschideți din nou."
-  },
-  "popup_media_streamed": {
-    "message": "Playerul acestei pagini transmite videoclipul pe bucăți, așa că nu există niciun fișier de afișat. Indicați videoclipul și folosiți butonul său „Descărcați videoclipul”."
-  },
-  "popup_media_store": {
-    "message": "Regulile Magazinului web Chrome țin această copie a suplimentului departe de videoclipurile acestui site. La „Ajutor” găsiți ce puteți face."
-  },
-  "popup_media_download": {
-    "message": "Descărcați"
-  },
-  "popup_media_protected": {
-    "message": "Protejat"
-  },
-  "popup_media_live": {
-    "message": "În direct"
-  },
-  "video_off": {
-    "message": "Butonul de descărcare este dezactivat pe acest site"
-  },
-  "video_drm": {
-    "message": "Videoclip protejat: nu poate fi salvat"
-  },
-  "video_unnamed": {
-    "message": "Nu se poate stabili ce videoclip este: deschideți pagina proprie a videoclipului și încercați acolo"
-  },
-  "popup_send_to": {
-    "message": "Trimite descărcările la"
-  },
-  "popup_send_here": {
-    "message": "Acest computer"
-  },
-  "popup_send_remote": {
-    "message": "Alt DWNDO (un server)"
-  },
-  "popup_remote_code": {
-    "message": "Cod de asociere"
-  },
-  "popup_remote_open": {
-    "message": "Deschideți-l"
-  },
-  "popup_remote_pair": {
-    "message": "Asociați"
-  },
-  "popup_remote_help": {
-    "message": "Deschideți adresa o dată și acceptați certificatul, apoi introduceți un cod din Opțiuni, la distanță, Asociați un dispozitiv (sau dwndo-cli pair)."
-  },
-  "status_remote": {
-    "message": "Descărcările merg la $address$",
-    "placeholders": {
-      "address": {
-        "content": "$1",
-        "example": "https://192.168.1.10:8463/"
-      }
-    }
-  },
-  "remote_address": {
-    "message": "Introduceți adresa https://."
-  },
-  "remote_unreachable": {
-    "message": "Nu s-a ajuns la destinație. Deschideți adresa o dată în acest browser și acceptați certificatul, apoi încercați din nou."
-  },
-  "remote_wrong_code": {
-    "message": "Cod greșit."
-  },
-  "remote_no_code": {
-    "message": "Nu afișează niciun cod acum: faceți clic pe Asociați un dispozitiv acolo mai întâi."
-  },
-  "remote_too_soon": {
-    "message": "Așteptați un moment, apoi încercați din nou."
-  },
-  "remote_failed": {
-    "message": "Nu a funcționat. Încercați din nou."
-  },
-  "remote_device_name": {
-    "message": "Extensie de browser"
-  },
-  "popup_media_title_name": {
-    "message": "Adaugă titlul paginii înaintea numelor fișierelor media"
   }
 }

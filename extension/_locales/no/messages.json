@@ -8,36 +8,6 @@
   "menu": {
     "message": "Last ned med DWNDO"
   },
-  "video_download": {
-    "message": "Last ned video"
-  },
-  "video_more": {
-    "message": "Flere alternativer"
-  },
-  "video_hide_here": {
-    "message": "Skjul for denne videoen"
-  },
-  "video_never_site": {
-    "message": "Aldri på $site$",
-    "placeholders": {
-      "site": {
-        "content": "$1",
-        "example": "example.com"
-      }
-    }
-  },
-  "video_settings": {
-    "message": "Knappeinnstillinger ..."
-  },
-  "video_sent": {
-    "message": "Sendt til DWNDO"
-  },
-  "video_failed": {
-    "message": "DWNDO er ikke installert eller startet ikke"
-  },
-  "video_drag": {
-    "message": "Dra for å flytte den langs videokanten"
-  },
   "menu_selected": {
     "message": "Last ned valgte koblinger med DWNDO"
   },
@@ -157,89 +127,5 @@
   },
   "popup_alt": {
     "message": "Hold Alt mens du klikker på en kobling for å la nettleseren laste den ned."
-  },
-  "popup_media": {
-    "message": "Medier på denne siden"
-  },
-  "popup_media_none": {
-    "message": "Ingen video eller lyd funnet på denne siden ennå. Spill den av, og åpne dette igjen."
-  },
-  "popup_media_streamed": {
-    "message": "Spilleren på denne siden strømmer videoen i biter, så det finnes ingen fil å vise. Pek på videoen og bruk knappen Last ned video."
-  },
-  "popup_media_store": {
-    "message": "Reglene til Chrome Nettmarked holder denne kopien av tillegget unna videoene på dette nettstedet. Hjelp forteller hva du kan gjøre."
-  },
-  "popup_media_download": {
-    "message": "Last ned"
-  },
-  "popup_media_protected": {
-    "message": "Beskyttet"
-  },
-  "popup_media_live": {
-    "message": "Direkte"
-  },
-  "video_off": {
-    "message": "Nedlastingsknappen er av på dette nettstedet"
-  },
-  "video_drm": {
-    "message": "Beskyttet video: kan ikke lagres"
-  },
-  "video_unnamed": {
-    "message": "Kan ikke se hvilken video dette er: åpne videoens egen side og prøv der"
-  },
-  "popup_send_to": {
-    "message": "Send nedlastinger til"
-  },
-  "popup_send_here": {
-    "message": "Denne datamaskinen"
-  },
-  "popup_send_remote": {
-    "message": "En annen DWNDO (en server)"
-  },
-  "popup_remote_code": {
-    "message": "Paringskode"
-  },
-  "popup_remote_open": {
-    "message": "Åpne den"
-  },
-  "popup_remote_pair": {
-    "message": "Par"
-  },
-  "popup_remote_help": {
-    "message": "Åpne adressen én gang og godta sertifikatet, og skriv deretter inn en kode fra Alternativer, Ekstern, Par en enhet (eller dwndo-cli pair)."
-  },
-  "status_remote": {
-    "message": "Nedlastinger går til $address$",
-    "placeholders": {
-      "address": {
-        "content": "$1",
-        "example": "https://192.168.1.10:8463/"
-      }
-    }
-  },
-  "remote_address": {
-    "message": "Skriv inn https://-adressen."
-  },
-  "remote_unreachable": {
-    "message": "Ikke nådd. Åpne adressen én gang i denne nettleseren og godta sertifikatet, og prøv deretter igjen."
-  },
-  "remote_wrong_code": {
-    "message": "Feil kode."
-  },
-  "remote_no_code": {
-    "message": "Den viser ingen kode nå: klikk Par en enhet der først."
-  },
-  "remote_too_soon": {
-    "message": "Vent et øyeblikk, og prøv deretter igjen."
-  },
-  "remote_failed": {
-    "message": "Det fungerte ikke. Prøv igjen."
-  },
-  "remote_device_name": {
-    "message": "Nettleserutvidelse"
-  },
-  "popup_media_title_name": {
-    "message": "Legg til sidetittelen foran navn på mediefiler"
   }
 }

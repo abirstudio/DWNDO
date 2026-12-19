@@ -8,36 +8,6 @@
   "menu": {
     "message": "הורד באמצעות DWNDO"
   },
-  "video_download": {
-    "message": "הורד סרטון"
-  },
-  "video_more": {
-    "message": "אפשרויות נוספות"
-  },
-  "video_hide_here": {
-    "message": "הסתר בסרטון זה"
-  },
-  "video_never_site": {
-    "message": "לעולם לא ב-$site$",
-    "placeholders": {
-      "site": {
-        "content": "$1",
-        "example": "example.com"
-      }
-    }
-  },
-  "video_settings": {
-    "message": "הגדרות לחצן..."
-  },
-  "video_sent": {
-    "message": "נשלח אל DWNDO"
-  },
-  "video_failed": {
-    "message": "DWNDO אינו מותקן או לא הופעל"
-  },
-  "video_drag": {
-    "message": "גרור כדי להזיז אותו לאורך קצה הסרטון"
-  },
   "menu_selected": {
     "message": "הורד את הקישורים שנבחרו באמצעות DWNDO"
   },
@@ -157,89 +127,5 @@
   },
   "popup_alt": {
     "message": "החזק את Alt תוך כדי לחיצה על קישור כדי לאפשר לדפדפן להוריד אותו."
-  },
-  "popup_media": {
-    "message": "מדיה בדף זה"
-  },
-  "popup_media_none": {
-    "message": "לא נמצאו סרטונים או צלילים בדף זה עדיין. הפעל אותם, ואז פתח זאת שוב."
-  },
-  "popup_media_streamed": {
-    "message": "הנגן בדף הזה מזרים את הסרטון בחלקים, לכן אין קובץ להציג ברשימה. הצביעו על הסרטון והשתמשו בלחצן שלו „הורד סרטון”."
-  },
-  "popup_media_store": {
-    "message": "כללי חנות האינטרנט של Chrome מרחיקים עותק זה של התוסף מהסרטונים באתר הזה. ב„עזרה” כתוב מה אפשר לעשות."
-  },
-  "popup_media_download": {
-    "message": "הורד"
-  },
-  "popup_media_protected": {
-    "message": "מוגן"
-  },
-  "popup_media_live": {
-    "message": "שידור חי"
-  },
-  "video_off": {
-    "message": "לחצן ההורדה כבוי באתר זה"
-  },
-  "video_drm": {
-    "message": "סרטון מוגן: לא ניתן לשמור אותו"
-  },
-  "video_unnamed": {
-    "message": "לא ניתן לדעת איזה סרטון זה: פתחו את הדף שלו ונסו שם"
-  },
-  "popup_send_to": {
-    "message": "שלח הורדות אל"
-  },
-  "popup_send_here": {
-    "message": "מחשב זה"
-  },
-  "popup_send_remote": {
-    "message": "DWNDO אחר (שרת)"
-  },
-  "popup_remote_code": {
-    "message": "קוד צימוד"
-  },
-  "popup_remote_open": {
-    "message": "פתח אותו"
-  },
-  "popup_remote_pair": {
-    "message": "צמד"
-  },
-  "popup_remote_help": {
-    "message": "פתח את הכתובת שלו פעם אחת וקבל את האישור שלו, ואז הזן קוד מ'אפשרויות', 'מרוחק', 'צמד התקן' (או dwndo-cli pair)."
-  },
-  "status_remote": {
-    "message": "ההורדות עוברות אל $address$",
-    "placeholders": {
-      "address": {
-        "content": "$1",
-        "example": "https://192.168.1.10:8463/"
-      }
-    }
-  },
-  "remote_address": {
-    "message": "הזן את כתובת ה-https:// שלו."
-  },
-  "remote_unreachable": {
-    "message": "לא הושג. פתח את הכתובת שלו פעם אחת בדפדפן זה וקבל את האישור שלו, ואז נסה שוב."
-  },
-  "remote_wrong_code": {
-    "message": "קוד שגוי."
-  },
-  "remote_no_code": {
-    "message": "הוא לא מציג קוד עכשיו: לחץ תחילה על 'צמד התקן' שם."
-  },
-  "remote_too_soon": {
-    "message": "המתן רגע, ואז נסה שוב."
-  },
-  "remote_failed": {
-    "message": "זה לא עבד. נסה שוב."
-  },
-  "remote_device_name": {
-    "message": "הרחבת דפדפן"
-  },
-  "popup_media_title_name": {
-    "message": "הוספת כותרת הדף לפני שמות קובצי המדיה"
   }
 }

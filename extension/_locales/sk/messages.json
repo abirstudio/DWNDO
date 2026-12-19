@@ -8,36 +8,6 @@
   "menu": {
     "message": "Stiahnuť pomocou DWNDO"
   },
-  "video_download": {
-    "message": "Stiahnuť video"
-  },
-  "video_more": {
-    "message": "Ďalšie možnosti"
-  },
-  "video_hide_here": {
-    "message": "Skryť pri tomto videu"
-  },
-  "video_never_site": {
-    "message": "Nikdy na $site$",
-    "placeholders": {
-      "site": {
-        "content": "$1",
-        "example": "example.com"
-      }
-    }
-  },
-  "video_settings": {
-    "message": "Nastavenia tlačidla..."
-  },
-  "video_sent": {
-    "message": "Odoslané do DWNDO"
-  },
-  "video_failed": {
-    "message": "DWNDO nie je nainštalovaný alebo sa nespustil"
-  },
-  "video_drag": {
-    "message": "Potiahnutím ho presuniete pozdĺž okraja videa"
-  },
   "menu_selected": {
     "message": "Stiahnuť vybrané odkazy pomocou DWNDO"
   },
@@ -157,89 +127,5 @@
   },
   "popup_alt": {
     "message": "Podržte kláves Alt a kliknite na odkaz, aby ho stiahol prehliadač."
-  },
-  "popup_media": {
-    "message": "Médiá na tejto stránke"
-  },
-  "popup_media_none": {
-    "message": "Na tejto stránke sa zatiaľ nenašlo žiadne video ani zvuk. Prehrajte ho a potom toto znova otvorte."
-  },
-  "popup_media_streamed": {
-    "message": "Prehrávač na tejto stránke streamuje video po častiach, takže tu nie je žiadny súbor na zobrazenie. Ukážte na video a použite jeho tlačidlo „Stiahnuť video“."
-  },
-  "popup_media_store": {
-    "message": "Pravidlá Internetového obchodu Chrome držia túto kópiu doplnku mimo videí tejto stránky. V Pomocníkovi nájdete, čo môžete urobiť."
-  },
-  "popup_media_download": {
-    "message": "Stiahnuť"
-  },
-  "popup_media_protected": {
-    "message": "Chránené"
-  },
-  "popup_media_live": {
-    "message": "Naživo"
-  },
-  "video_off": {
-    "message": "Tlačidlo sťahovania je na tejto stránke vypnuté"
-  },
-  "video_drm": {
-    "message": "Chránené video: nedá sa uložiť"
-  },
-  "video_unnamed": {
-    "message": "Nedá sa zistiť, o ktoré video ide: otvorte jeho vlastnú stránku a skúste to tam"
-  },
-  "popup_send_to": {
-    "message": "Odoslať sťahovania do"
-  },
-  "popup_send_here": {
-    "message": "Tento počítač"
-  },
-  "popup_send_remote": {
-    "message": "Iný DWNDO (server)"
-  },
-  "popup_remote_code": {
-    "message": "Párovací kód"
-  },
-  "popup_remote_open": {
-    "message": "Otvoriť"
-  },
-  "popup_remote_pair": {
-    "message": "Spárovať"
-  },
-  "popup_remote_help": {
-    "message": "Otvorte jeho adresu raz a prijmite jeho certifikát, potom zadajte kód z jeho Možnosti, Vzdialené, Spárovať zariadenie (alebo dwndo-cli pair)."
-  },
-  "status_remote": {
-    "message": "Sťahovania idú na $address$",
-    "placeholders": {
-      "address": {
-        "content": "$1",
-        "example": "https://192.168.1.10:8463/"
-      }
-    }
-  },
-  "remote_address": {
-    "message": "Zadajte jeho adresu https://."
-  },
-  "remote_unreachable": {
-    "message": "Nedostupné. Otvorte jeho adresu raz v tomto prehliadači a prijmite jeho certifikát, potom skúste znova."
-  },
-  "remote_wrong_code": {
-    "message": "Nesprávny kód."
-  },
-  "remote_no_code": {
-    "message": "Teraz nezobrazuje žiadny kód: najprv tam kliknite na Spárovať zariadenie."
-  },
-  "remote_too_soon": {
-    "message": "Počkajte chvíľu a potom skúste znova."
-  },
-  "remote_failed": {
-    "message": "Nepodarilo sa. Skúste znova."
-  },
-  "remote_device_name": {
-    "message": "Rozšírenie prehliadača"
-  },
-  "popup_media_title_name": {
-    "message": "Pridať názov stránky pred názvy mediálnych súborov"
   }
 }

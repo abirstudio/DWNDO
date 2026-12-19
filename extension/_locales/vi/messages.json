@@ -8,36 +8,6 @@
   "menu": {
     "message": "Tải xuống bằng DWNDO"
   },
-  "video_download": {
-    "message": "Tải xuống video"
-  },
-  "video_more": {
-    "message": "Tùy chọn khác"
-  },
-  "video_hide_here": {
-    "message": "Ẩn trên video này"
-  },
-  "video_never_site": {
-    "message": "Không hiển thị trên $site$ nữa",
-    "placeholders": {
-      "site": {
-        "content": "$1",
-        "example": "example.com"
-      }
-    }
-  },
-  "video_settings": {
-    "message": "Cài đặt nút..."
-  },
-  "video_sent": {
-    "message": "Đã gửi đến DWNDO"
-  },
-  "video_failed": {
-    "message": "DWNDO chưa được cài đặt hoặc chưa khởi động"
-  },
-  "video_drag": {
-    "message": "Kéo để di chuyển dọc theo cạnh video"
-  },
   "menu_selected": {
     "message": "Tải xuống các liên kết đã chọn bằng DWNDO"
   },
@@ -157,89 +127,5 @@
   },
   "popup_alt": {
     "message": "Giữ phím Alt trong khi nhấp vào liên kết để trình duyệt tải xuống."
-  },
-  "popup_media": {
-    "message": "Nội dung đa phương tiện trên trang này"
-  },
-  "popup_media_none": {
-    "message": "Chưa tìm thấy video hoặc âm thanh nào trên trang này. Hãy phát rồi mở lại."
-  },
-  "popup_media_streamed": {
-    "message": "Trình phát của trang này truyền video theo từng phần nên không có tệp nào để liệt kê. Trỏ vào video và dùng nút Tải xuống video của nó."
-  },
-  "popup_media_store": {
-    "message": "Quy tắc của Cửa hàng Chrome trực tuyến giữ bản sao tiện ích này tránh xa video của trang web này. Mục Trợ giúp cho biết bạn có thể làm gì."
-  },
-  "popup_media_download": {
-    "message": "Tải xuống"
-  },
-  "popup_media_protected": {
-    "message": "Được bảo vệ"
-  },
-  "popup_media_live": {
-    "message": "Trực tiếp"
-  },
-  "video_off": {
-    "message": "Nút tải xuống bị tắt trên trang web này"
-  },
-  "video_drm": {
-    "message": "Video được bảo vệ: không thể lưu"
-  },
-  "video_unnamed": {
-    "message": "Không xác định được đây là video nào: hãy mở trang riêng của video và thử ở đó"
-  },
-  "popup_send_to": {
-    "message": "Gửi tải xuống đến"
-  },
-  "popup_send_here": {
-    "message": "Máy tính này"
-  },
-  "popup_send_remote": {
-    "message": "Một DWNDO khác (máy chủ)"
-  },
-  "popup_remote_code": {
-    "message": "Mã ghép nối"
-  },
-  "popup_remote_open": {
-    "message": "Mở"
-  },
-  "popup_remote_pair": {
-    "message": "Ghép nối"
-  },
-  "popup_remote_help": {
-    "message": "Mở địa chỉ của nó một lần và chấp nhận chứng chỉ của nó, sau đó nhập mã từ Tùy chọn, Từ xa, Ghép nối thiết bị (hoặc dwndo-cli pair)."
-  },
-  "status_remote": {
-    "message": "Tải xuống chuyển đến $address$",
-    "placeholders": {
-      "address": {
-        "content": "$1",
-        "example": "https://192.168.1.10:8463/"
-      }
-    }
-  },
-  "remote_address": {
-    "message": "Nhập địa chỉ https:// của nó."
-  },
-  "remote_unreachable": {
-    "message": "Không thể truy cập. Mở địa chỉ của nó một lần trong trình duyệt này và chấp nhận chứng chỉ của nó, sau đó thử lại."
-  },
-  "remote_wrong_code": {
-    "message": "Sai mã."
-  },
-  "remote_no_code": {
-    "message": "Hiện không có mã: trước tiên hãy nhấp vào Ghép nối thiết bị ở đó."
-  },
-  "remote_too_soon": {
-    "message": "Đợi một lát, sau đó thử lại."
-  },
-  "remote_failed": {
-    "message": "Không thành công. Thử lại."
-  },
-  "remote_device_name": {
-    "message": "Tiện ích mở rộng trình duyệt"
-  },
-  "popup_media_title_name": {
-    "message": "Thêm tiêu đề trang vào trước tên tệp phương tiện"
   }
 }

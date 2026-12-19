@@ -59,11 +59,6 @@ function hostProblem(error) {
 // browser's status, and the rules depend on the browser). Never throws: failures come back as
 // `{ok: false, why}`.
 async function native(message, ms = HOST_WAIT) {
-  // A download for another DWNDO (a server, #157): sent there, not to this computer's.
-  if (typeof message.url === "string" && message.url) {
-    const target = await remoteTarget();
-    if (target) return remoteSend(target, message);
-  }
   const app = await APP_NAME;
   const brands = app ? [...BRANDS, app] : BRANDS;
   const sent = { ...message, userAgent: navigator.userAgent, brands, v: VERSION };
@@ -75,94 +70,11 @@ async function native(message, ms = HOST_WAIT) {
     return reply;
   } catch (e) {
     const why = hostProblem(e);
-    // With another DWNDO chosen, this computer's needn't be there.
-    if (!(await remoteTarget())) await noteStatus(why);
+    await noteStatus(why);
     return { ok: false, why, error: String((e && e.message) || e) };
   }
 }
 
-// ---- another DWNDO (#157): a server's, through its remote control ------------------------------
-
-// {url, token} while downloads go to another DWNDO instead of this computer's, else null.
-async function remoteTarget() {
-  const { remote } = await ext.storage.local.get({ remote: null });
-  return remote && remote.url && remote.token ? remote : null;
-}
-
-// One request to the remote control's API at `base` (https://server:8463/). Never throws:
-// {status, body}, status 0 when it isn't reached (not running, or its certificate not accepted
-// in this browser yet). The browser's cookies never go with it.
-async function remoteCall(base, path, body, token) {
-  try {
-    const r = await withTimeout(
-      fetch(new URL(path, base), {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify(body),
-        credentials: "omit",
-        cache: "no-store",
-        redirect: "error",
-      }),
-      15000,
-    );
-    let json = null;
-    try {
-      json = await r.json();
-    } catch {
-      json = null;
-    }
-    return { status: r.status, body: json };
-  } catch {
-    return { status: 0, body: null };
-  }
-}
-
-// A download handed to the other DWNDO: its address only (a site's sign-in stays in this browser).
-async function remoteSend(target, message) {
-  const r = await remoteCall(target.url, "api/add", { url: message.url, start: true }, target.token);
-  if (r.status === 200 && r.body && !r.body.error) return { ok: true };
-  if (r.status === 401) await ext.storage.local.set({ remote: null }); // unpaired there
-  return { ok: false, why: "refused" };
-}
-
-// The file types the app takes by default (mdm_ipc::capture::DEFAULT_AUTO_TYPES; a test keeps
-// them the same): what is caught for another DWNDO when this computer has none to ask.
-const DEFAULT_TYPES =
-  "00* 3DM 3DS 3GP 3MF 7Z AAB AAC ABC ACE AFDESIGN AFPHOTO AI AIF AIFF APE APK APKM APKS APPIMAGE APPX APPXBUNDLE ARJ ARROW ARW ASF AU AVI AVRO AZW AZW3 BAK BAM BIN BLEND BZ BZ2 C4D CAB CAF CBR CBZ CCD CHD CKPT CPIO CR2 CR3 CRAM CSO DAE DAT DCM DDS DEB DFF DIVX DJVU DMG DNG DOC DOCX DSF DWG DXF EPS EPUB EXE EXR F3D F4V FASTA FASTQ FB2 FBX FEATHER FIG FITS FLAC FLATPAK FQ GCODE GCZ GEM GGML GGUF GLB GLTF GPKG GRIB GRIB2 GZ GZIP H5 HDF5 HDR IGES IGS IMG INDD IPA ISO ISZ JAR JOBLIB JSONL KERAS KRA LAS LAZ LLAMAFILE LWO LZ LZ4 LZH LZMA M2T M2TS M2V M4A M4B M4V MA MAT MAX MB MBTILES MDF MDS MID MIDI MKA MKV MLMODEL MOBI MOV MP3 MP4 MPA MPE MPEG MPG MSI MSIX MSIXBUNDLE MSP MSU MTS MXF NC NDJSON NEF NEMO NII NPY NPZ NRG NSP NSZ NUPKG OBJ ODP ODS ODT OGG OGM OGV ONNX OPUS ORC ORF OTF OVA OVF PAK PARQUET PB PBF PDF PICKLE PK3 PK4 PKG PKL PLJ PLY POTX PPS PPSX PPT PPTX PSB PSD PT PTH QCOW QCOW2 QT R0* R1* R2* R3* R4* R5* R6* R7* R8* R9* RA RAF RAR RDS RM RMVB RPM RTF RUN RVZ RW2 SAFETENSORS SEA SF2 SFZ SHP SIT SITX SKETCH SKP SLDASM SLDPRT SNAP SQLITE SQLITE3 STEP STL STP TAR TBZ TBZ2 TFLITE TGA TGZ TIF TIFF TLZ TORRENT TTA TTC TTF TXZ TZST UNITYPACKAGE USD USDA USDC USDZ VDB VDI VHD VHDX VMDK VOB VPK VSIX WAV WBFS WEBM WHL WIM WMA WMV WRL WTV WUA WV X3D XAPK XCF XCI XLS XLSB XLSM XLSX XZ Z Z0* ZIP ZIPX ZPR ZST ZTL";
-
-// Pair with the DWNDO at `address` with a code it shows; {ok} or {ok: false, why, left}.
-async function remotePair(address, code) {
-  let base;
-  try {
-    base = new URL(String(address).trim());
-  } catch {
-    return { ok: false, why: "address" };
-  }
-  if (base.protocol !== "https:") return { ok: false, why: "address" };
-  base = `${base.origin}/`;
-  const name = ext.i18n.getMessage("remote_device_name") || "Browser";
-  const r = await remoteCall(base, "api/pair", { code: String(code), name }, null);
-  if (r.status === 200 && r.body && typeof r.body.token === "string") {
-    await ext.storage.local.set({ remote: { url: base, token: r.body.token } });
-    await refreshRules();
-    await showStatus();
-    return { ok: true };
-  }
-  const why = { 0: "unreachable", 403: "wrong-code", 410: "no-code", 429: "too-soon" }[r.status] || "failed";
-  return { ok: false, why, left: r.body && r.body.left };
-}
-
-// Back to this computer: unpaired there too (when it answers).
-async function remoteOff() {
-  const target = await remoteTarget();
-  if (target) await remoteCall(target.url, "api/forget", {}, target.token);
-  await ext.storage.local.set({ remote: null });
-  await refreshRules();
-  await showStatus();
-  return { ok: true };
-}
-
-// a < b, both "x.y.z".
 // Is version `a` an older release than `b`? Only the first two numbers count: the store can publish
 // a bug-fix add-on before its app is out, and nothing it offers needs that app.
 function older(a, b) {
@@ -196,7 +108,7 @@ async function noteStatus(why, app) {
 }
 
 async function showStatus() {
-  const why = (await remoteTarget()) ? null : (await readStatus()).why;
+  const why = (await readStatus()).why;
   const { paused } = await ext.storage.local.get({ paused: false });
   try {
     await action.setBadgeBackgroundColor({ color: why ? "#C42B1C" : "#6B6B6B" });
@@ -244,14 +156,7 @@ async function askRules() {
     await syncOpenedRule();
     return rules;
   }
-  // No DWNDO on this computer, another one chosen: the app's default file types (the browser
-  // keeps the files it would open).
-  if (await remoteTarget()) {
-    rules = { types: DEFAULT_TYPES, capture: true, excludedSites: "", excludedAddresses: [], opened: false, minKb: 0, at: Date.now() };
-    // Kept as the app's are: Safari's page.js holds links by the stored copy.
-    await ext.storage.local.set({ rules });
-    return rules;
-  }
+  // No DWNDO on this computer: the browser keeps its downloads.
   return null;
 }
 
@@ -476,200 +381,6 @@ function firstUrl(item) {
 // Links clicked with Alt held (page.js): the browser keeps their download.
 const bypass = new Map();
 
-// ---- the media a tab loaded (#38) ------------------------------------------------------------
-
-// What the tab's pages loaded that can be downloaded, per tab, in the order seen: streams'
-// manifests (HLS .m3u8, DASH .mpd; a master playlist comes before its variants) and plain video
-// and sound files (a <video>'s or <audio>'s own file, or a large whole file a player fetched). The
-// popup lists them (`mediaList`); the download button over a video sends the stream its frame
-// loaded first (`streamOf`): a player that plays from a blob: has no address of its own, and
-// yt-dlp reads the manifest (qualities, separate audio). Segments and byte ranges are pieces of a
-// stream, never listed. Bounded: MEDIA_MAX per tab, MEDIA_TABS tabs; forgotten when the tab goes
-// to another page or closes.
-const media = new Map(); // tab id -> {page, items: [{url, kind, frameId, mime, size, info}], frames}
-const MEDIA_MAX = 60;
-const MEDIA_TABS = 50;
-const URL_MAX = 8192;
-// A player's own fetch of a whole file is listed from this size (smaller ones are pieces).
-const FETCHED_MIN = 1 << 20;
-// Less than this of a single file, played by the page itself: a page's sound effect (mediaKind).
-const SOUND_MIN = 64 << 10;
-const MANIFEST = /\.(m3u8|mpd)(?:[?#]|$)/i;
-const SEGMENT_TYPE = /^(video\/mp2t|video\/iso\.segment|audio\/iso\.segment)$/;
-const SEGMENT_EXT = /\.(ts|m4s|m4f|cmfv|cmfa|cmft)$/;
-const MEDIA_EXT = /\.(mp4|m4v|webm|mkv|mov|avi|wmv|flv|3gp|ogv|mp3|m4a|aac|ogg|oga|opus|flac|wav|wma)$/;
-const AUDIO_EXT = /^(mp3|m4a|aac|oga|ogg|opus|flac|wav|wma)$/;
-// The types a manifest is sometimes served as, besides its own (#171): plain text, no type, a
-// file's, XML. Such an answer is only noted (`maybe`, MAYBE_MAX a tab), never listed unread.
-const MAYBE_TYPE = /^(text\/plain|(application|binary)\/octet-stream|(application|text)\/xml|)$/;
-const MAYBE_MAX = 20;
-// A manifest's own types: HLS's (Apple's and the x- ones), DASH's (and its older video/ name).
-const MANIFEST_TYPE = /mpegurl|dash\+xml|dash\.mpd/;
-const MANIFEST_MAX = 2 << 20;
-
-const pathOf = (url) => url.split(/[?#]/)[0];
-const headerOf = (d, name) => ((d.responseHeaders || []).find((h) => h.name.toLowerCase() === name) || {}).value || "";
-
-// What a response the tab got is, for the list: {kind: "hls" | "dash" | "video" | "audio", mime,
-// size}, or null (not media, a segment, a piece of a file, too small to be a file of its own).
-function mediaKind(d) {
-  if (d.tabId < 0 || !/^https?:/i.test(d.url) || d.url.length > URL_MAX) return null;
-  if (d.statusCode && (d.statusCode < 200 || d.statusCode > 299)) return null;
-  const mime = headerOf(d, "content-type").split(";")[0].trim().toLowerCase();
-  const path = pathOf(d.url).toLowerCase();
-  // The address says manifest, the type says it isn't: a page or JSON that names one (SVT Play's
-  // switcher answers .../dash-full.mpd with JSON naming the real manifest; loaded first, it went
-  // to the app and yt-dlp found no video in it, #377). Read before believed, like any `maybe`.
-  if (/\.(m3u8|mpd)$/.test(path) && !MANIFEST_TYPE.test(mime) && !MAYBE_TYPE.test(mime)) {
-    return Number(headerOf(d, "content-length")) > MANIFEST_MAX ? null : { kind: "maybe", mime, size: 0 };
-  }
-  if (/\.m3u8$/.test(path) || /mpegurl/.test(mime)) return { kind: "hls", mime, size: 0 };
-  if (/\.mpd$/.test(path) || /dash\+xml/.test(mime)) return { kind: "dash", mime, size: 0 };
-  if (SEGMENT_TYPE.test(mime) || SEGMENT_EXT.test(path)) return null;
-  const ext = (MEDIA_EXT.exec(path) || [])[1] || "";
-  // Maybe a manifest whose address and type don't say so (#171): a player's own small text or
-  // untyped answer, read only when a stream is asked for and none is known (`sniffTab`).
-  if (d.type !== "media" && !ext && MAYBE_TYPE.test(mime) && d.statusCode !== 206 && !headerOf(d, "content-range")) {
-    const len = Number(headerOf(d, "content-length"));
-    return len > MANIFEST_MAX ? null : { kind: "maybe", mime, size: 0 };
-  }
-  // A page's own short sound (a click, a voice-search chime: 6 kB on YouTube in Edge), not media
-  // anyone came for: the list would show nothing else on a page whose video is streamed.
-  const whole = Number(headerOf(d, "content-length"));
-  if (d.type === "media" && whole > 0 && whole < SOUND_MIN) return null;
-  const typed = /^(video|audio)\//.test(mime) || mime === "application/ogg";
-  const untyped = !mime || /^(application|binary)\/octet-stream$/.test(mime);
-  if (!typed && !(ext && untyped)) return null;
-  // The whole file's size: a range's total, else the length of a whole answer.
-  const range = headerOf(d, "content-range");
-  const total = /\/\s*(\d+)\s*$/.exec(range);
-  const size = total ? Number(total[1]) : d.statusCode === 206 ? 0 : Number(headerOf(d, "content-length")) || 0;
-  // A <video>'s or <audio>'s own file comes in ranges; a player's fetch of a range, or of a
-  // small file, is a piece of a stream.
-  if (d.type !== "media" && (d.statusCode === 206 || range || /[?&](range|bytestart|byterange)=/i.test(d.url) || size < FETCHED_MIN)) {
-    return null;
-  }
-  const audio = mime.startsWith("audio/") || (!mime.startsWith("video/") && AUDIO_EXT.test(ext));
-  return { kind: audio ? "audio" : "video", mime, size };
-}
-
-const isStream = (it) => it.kind === "hls" || it.kind === "dash";
-// The folder a manifest's pieces are in ("https://cdn/v/"), or null for a site's root (every
-// file of the site would be its piece).
-function folderOf(url) {
-  const p = pathOf(url);
-  const dir = p.slice(0, p.lastIndexOf("/") + 1);
-  return /^https?:\/\/[^/]+\/.+/i.test(dir) ? dir : null;
-}
-
-function noteMedia(d, found) {
-  const tab = media.get(d.tabId) || { page: null, items: [] };
-  const old = tab.items.find((it) => it.url === d.url);
-  if (old) {
-    if (found.size && !old.size) old.size = found.size;
-    return;
-  }
-  // A file in a stream's own folder is one of its pieces (a DASH init segment, a fragment).
-  const inStream = (it) => isStream(it) && folderOf(it.url) && d.url.startsWith(folderOf(it.url));
-  if (!isStream(found) && tab.items.some(inStream)) return;
-  tab.items.push({ url: d.url, kind: found.kind, frameId: d.frameId || 0, mime: found.mime, size: found.size });
-  // Over the cap: the oldest go, but each frame's first stream stays (the button sends it).
-  while (tab.items.length > MEDIA_MAX) {
-    const firsts = new Set();
-    const i = tab.items.findIndex((it) => {
-      if (!isStream(it) || firsts.has(it.frameId)) return true;
-      firsts.add(it.frameId);
-      return false;
-    });
-    tab.items.splice(Math.max(i, 0), 1);
-  }
-  // The tab seen last goes last; the least recent ones go past MEDIA_TABS.
-  media.delete(d.tabId);
-  media.set(d.tabId, tab);
-  for (const id of media.keys()) {
-    if (media.size <= MEDIA_TABS) break;
-    media.delete(id);
-  }
-  keepMedia();
-}
-
-// A response that may be a manifest (#171), noted apart: the newest MAYBE_MAX of the tab.
-function noteMaybe(d, found) {
-  const tab = media.get(d.tabId) || { page: null, items: [] };
-  if (tab.items.some((it) => it.url === d.url)) return;
-  tab.maybe = (tab.maybe || []).filter((m) => m.url !== d.url);
-  tab.maybe.push({ url: d.url, frameId: d.frameId || 0, mime: found.mime });
-  if (tab.maybe.length > MAYBE_MAX) tab.maybe.splice(0, tab.maybe.length - MAYBE_MAX);
-  if (!media.has(d.tabId)) {
-    media.set(d.tabId, tab);
-    for (const id of media.keys()) {
-      if (media.size <= MEDIA_TABS) break;
-      media.delete(id);
-    }
-  }
-  keepMedia();
-}
-
-// What a text starts as: an HLS playlist ("hls"), a DASH manifest ("dash"), or neither ("").
-function manifestKind(text) {
-  const t = String(text).replace(/^﻿/, "").trimStart();
-  if (t.startsWith("#EXTM3U")) return "hls";
-  // An XML declaration, comments, then the MPD element (with a namespace prefix or not).
-  if (/^(?:<\?xml[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<(?:[\w-]+:)?MPD[\s>/]/.test(t)) return "dash";
-  return "";
-}
-
-// The start of a response (SNIFF_BYTES), fetched again with the site's cookies as `probe` does:
-// what it is (`manifestKind`), or "" (not a manifest, refused, too slow).
-const SNIFF_BYTES = 4096;
-async function sniff(url) {
-  let reader = null;
-  try {
-    const r = await withTimeout(fetch(url, { credentials: "include" }), 5000);
-    if (!r.ok) return "";
-    if (!r.body || !r.body.getReader) return manifestKind((await withTimeout(r.text(), 5000)).slice(0, SNIFF_BYTES));
-    reader = r.body.getReader();
-    const dec = new TextDecoder();
-    let text = "";
-    while (text.length < SNIFF_BYTES) {
-      const { done, value } = await withTimeout(reader.read(), 5000);
-      if (done) break;
-      text += dec.decode(value, { stream: true });
-    }
-    return manifestKind(text);
-  } catch {
-    return "";
-  } finally {
-    // The rest is never read.
-    if (reader) reader.cancel().catch(() => {});
-  }
-}
-
-// The tab's possible manifests read, those of `frames` only (a Set of frame ids, or null: all),
-// each once: the ones that are become its streams, in the order they were loaded. One reading at
-// a time per tab: a second ask waits for the first.
-const sniffing = new Map();
-function sniffTab(tabId, frames) {
-  const run = async () => {
-    const tab = media.get(tabId);
-    if (!tab || !tab.maybe || !tab.maybe.length) return;
-    const asked = tab.maybe.filter((m) => !frames || frames.has(m.frameId));
-    if (!asked.length) return;
-    tab.maybe = tab.maybe.filter((m) => !asked.includes(m));
-    const kinds = await Promise.all(asked.map((m) => sniff(m.url)));
-    // The tab went to another page meanwhile: its old page's answers don't count.
-    if (media.get(tabId) !== tab) return;
-    asked.forEach((m, i) => {
-      if (kinds[i]) noteMedia({ tabId, url: m.url, frameId: m.frameId }, { kind: kinds[i], mime: m.mime, size: 0 });
-    });
-    keepMedia();
-  };
-  const next = (sniffing.get(tabId) || Promise.resolve()).then(run, run);
-  sniffing.set(tabId, next);
-  next.finally(() => sniffing.get(tabId) === next && sniffing.delete(tabId)).catch(() => {});
-  return next;
-}
-
 if (ext.webRequest && ext.webRequest.onResponseStarted) {
   ext.webRequest.onResponseStarted.addListener(
     (d) => {
@@ -679,296 +390,16 @@ if (ext.webRequest && ext.webRequest.onResponseStarted) {
           forget(loadedPages, 120000);
           loadedPages.set(d.url, { at: Date.now() });
         }
-        return;
       }
-      const found = mediaKind(d);
-      if (found) mediaBack.then(() => (found.kind === "maybe" ? noteMaybe(d, found) : noteMedia(d, found)));
     },
-    { urls: ["<all_urls>"], types: ["main_frame", "sub_frame", "xmlhttprequest", "media", "other"] },
+    { urls: ["<all_urls>"], types: ["main_frame", "sub_frame"] },
     ["responseHeaders"],
   );
 }
-ext.tabs.onRemoved.addListener((id) => mediaBack.then(() => media.delete(id) && keepMedia()));
-// Another page in the tab: what the last one loaded goes (not for a move within the page, #part).
-ext.tabs.onUpdated.addListener((id, change) => {
-  if (!change.url) return;
-  mediaBack.then(() => {
-    const page = change.url.split("#")[0];
-    const tab = media.get(id);
-    if (tab && tab.page === page) return;
-    media.set(id, { page, items: [] });
-    keepMedia();
-  });
-});
-
-// Kept in the session's storage (memory only, gone with the browser): the browser stops this
-// script when idle, and a tab's player loaded its stream long before it is asked for. Read back
-// once at start, merged with what was seen meanwhile; everything else waits for it.
-const session = ext.storage.session;
-let keeping = null;
-function keepMedia() {
-  if (!session || keeping) return;
-  keeping = setTimeout(() => {
-    keeping = null;
-    session.set({ media: [...media] }).catch(() => {});
-  }, 200);
-}
-const mediaBack = session
-  ? session
-      .get({ media: [] })
-      .then((v) => {
-        for (const [id, kept] of v.media || []) {
-          const now = media.get(id);
-          const fresh = ((now && now.items) || []).filter((s) => !kept.items.some((o) => o.url === s.url));
-          const maybe = [...(kept.maybe || []), ...((now && now.maybe) || [])].filter((m, i, all) => all.findIndex((o) => o.url === m.url) === i);
-          media.set(id, { ...kept, page: (now && now.page) || kept.page, items: [...kept.items, ...fresh].slice(-MEDIA_MAX), maybe: maybe.slice(-MAYBE_MAX) });
-        }
-      })
-      .catch(() => {})
-  : Promise.resolve();
-
-// The stream a frame's player loaded first (its master playlist), else the tab's.
-function streamOf(sender) {
-  const list = ((sender.tab && media.get(sender.tab.id)) || { items: [] }).items.filter(isStream);
-  const mine = list.find((s) => s.frameId === sender.frameId);
-  return (mine || list[0] || {}).url || "";
-}
-
-// The same for a player that plays from a blob: (asked by the button over it or the right-click
-// menu), reading the tab's possible manifests when no stream is known (#171): the frame's own
-// first, then the tab's other frames'.
-async function streamFor(sender) {
-  const tabId = sender.tab && sender.tab.id;
-  if (tabId === undefined || tabId === null) return streamOf(sender);
-  const frameId = sender.frameId || 0;
-  const own = () => ((media.get(tabId) || { items: [] }).items.some((it) => isStream(it) && it.frameId === frameId));
-  if (!own()) await sniffTab(tabId, new Set([frameId]));
-  if (!own() && !streamOf(sender)) await sniffTab(tabId, null);
-  return streamOf(sender);
-}
-
-// ---- a stream's manifest: its qualities, length, and whether it is protected -------------------
-
-// An HLS tag's attributes (KEY=value,KEY="value").
-function hlsAttrs(s) {
-  const out = {};
-  for (const [, k, v] of s.matchAll(/([A-Z0-9-]+)=("[^"]*"|[^,]*)/g)) out[k] = v.replace(/^"|"$/g, "");
-  return out;
-}
-
-// A copy-protected (DRM) key: a key system's (Apple's FairPlay, Google's Widevine, Microsoft's
-// PlayReady), or SAMPLE-AES, which no download tool decrypts. AES-128 with a plain key
-// ("identity") is not DRM: yt-dlp fetches its key as the player does.
-function drmKey(a) {
-  const method = (a.METHOD || "").toUpperCase();
-  if (!method || method === "NONE") return false;
-  return method.startsWith("SAMPLE-AES") || (a.KEYFORMAT !== undefined && a.KEYFORMAT !== "identity");
-}
-
-// {heights, duration, drm, live, children}: `children`, the addresses (without their query) a
-// master playlist names: its variants and renditions, the same stream.
-function parseHls(text, base) {
-  const lines = text.replace(/^﻿/, "").split(/\r?\n/).map((l) => l.trim());
-  if (!lines[0].startsWith("#EXTM3U")) return null;
-  const info = { heights: [], duration: 0, drm: false, live: true, children: [] };
-  const child = (uri) => {
-    try {
-      info.children.push(pathOf(new URL(uri, base).href));
-    } catch {
-      // Not an address.
-    }
-  };
-  for (let i = 0; i < lines.length; i++) {
-    const l = lines[i];
-    const value = l.slice(l.indexOf(":") + 1);
-    if (l.startsWith("#EXT-X-STREAM-INF:")) {
-      const h = Number((/x(\d+)$/.exec(hlsAttrs(value).RESOLUTION || "") || [])[1]);
-      if (h) info.heights.push(h);
-      const uri = lines.slice(i + 1).find((x) => x && !x.startsWith("#"));
-      if (uri) child(uri);
-    } else if (l.startsWith("#EXT-X-MEDIA:") || l.startsWith("#EXT-X-I-FRAME-STREAM-INF:")) {
-      const a = hlsAttrs(value);
-      if (a.URI) child(a.URI);
-    } else if (l.startsWith("#EXT-X-KEY:") || l.startsWith("#EXT-X-SESSION-KEY:")) {
-      if (drmKey(hlsAttrs(value))) info.drm = true;
-    } else if (l.startsWith("#EXTINF:")) {
-      info.duration += parseFloat(value) || 0;
-    } else if (l.startsWith("#EXT-X-ENDLIST") || /^#EXT-X-PLAYLIST-TYPE:\s*VOD/.test(l)) {
-      info.live = false;
-    }
-  }
-  // A master playlist says nothing of an end: its variants do.
-  if (info.children.length) info.live = false;
-  return info;
-}
-
-// Seconds of an ISO 8601 duration (PT1H2M3.5S).
-function isoSeconds(d) {
-  const m = /P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?/.exec(d || "") || [];
-  return (+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0);
-}
-
-// A DASH manifest, read as text (a service worker has no XML parser). Any ContentProtection is
-// encryption: Widevine, PlayReady, or CENC with a key the site gives its own player only.
-function parseDash(text) {
-  if (!/<(?:\w+:)?MPD[\s>]/.test(text)) return null;
-  const attr = (tag, name) => (new RegExp(`\\s${name}\\s*=\\s*["']([^"']*)["']`).exec(tag) || [])[1];
-  const mpd = (/<(?:\w+:)?MPD\b[^>]*>/.exec(text) || [""])[0];
-  const heights = [];
-  for (const [tag] of text.matchAll(/<(?:\w+:)?(?:Representation|AdaptationSet)\b[^>]*>/g)) {
-    const h = Number(attr(tag, "height"));
-    if (h) heights.push(h);
-  }
-  return {
-    heights,
-    duration: isoSeconds(attr(mpd, "mediaPresentationDuration")),
-    drm: /<(?:\w+:)?ContentProtection\b/.test(text),
-    live: attr(mpd, "type") === "dynamic",
-    children: [],
-  };
-}
-
-// A manifest, fetched again by the extension (the player's copy can't be read): its details, or
-// {failed: true}: a site that refuses the extension's request (it checks the page that asks) is
-// listed without them.
-async function probe(item) {
-  try {
-    const r = await withTimeout(fetch(item.url, { credentials: "include" }), 5000);
-    if (!r.ok || Number(r.headers.get("content-length")) > MANIFEST_MAX) return { failed: true };
-    const text = await withTimeout(r.text(), 5000);
-    if (text.length > MANIFEST_MAX) return { failed: true };
-    return (item.kind === "hls" ? parseHls(text, item.url) : parseDash(text)) || { failed: true };
-  } catch {
-    return { failed: true };
-  }
-}
-
-// Run in each frame of the tab: its address and its players (their file, picture size, length,
-// and whether the page gave them a DRM key system).
-function mediaElements() {
-  const players = [...document.querySelectorAll("video, audio")].map((v) => ({
-    src: v.currentSrc || v.src || "",
-    w: v.videoWidth || 0,
-    h: v.videoHeight || 0,
-    duration: Number.isFinite(v.duration) ? v.duration : 0,
-    drm: Boolean(v.mediaKeys),
-  }));
-  return { href: location.href, players };
-}
-
-// Whether a player in the tab plays from a blob: (a MediaSource fed by the page).
-async function playsStream(tabId) {
-  try {
-    const found = await withTimeout(ext.scripting.executeScript({ target: { tabId, allFrames: true }, func: mediaElements }), 3000);
-    return (found || []).some((f) => f && f.result && f.result.players.some((v) => /^blob:/i.test(v.src)));
-  } catch {
-    return false;
-  }
-}
-
-// The tab's media as the popup lists them: a stream's variants inside it, each with what is known
-// (qualities, length, size, protected). Manifests are read once.
-async function mediaList(tabId) {
-  await mediaBack;
-  if (!media.get(tabId)) return [];
-  const frames = {};
-  try {
-    const found = await withTimeout(ext.scripting.executeScript({ target: { tabId, allFrames: true }, func: mediaElements }), 3000);
-    for (const f of found || []) if (f && f.result) frames[f.frameId || 0] = f.result;
-  } catch {
-    // A page extensions may not read: listed without its players' details.
-  }
-  // #171: the possible manifests of frames whose player plays from a blob: (a MediaSource), read.
-  const fed = Object.entries(frames)
-    .filter(([, f]) => f.players.some((v) => /^blob:/i.test(v.src)))
-    .map(([id]) => Number(id));
-  if (fed.length) await sniffTab(tabId, new Set(fed));
-  const tab = media.get(tabId);
-  if (!tab) return [];
-  await Promise.all(tab.items.filter((it) => isStream(it) && !it.info).map(async (it) => (it.info = await probe(it))));
-  tab.frames = Object.fromEntries(Object.entries(frames).map(([id, f]) => [id, f.href]));
-  keepMedia();
-  const out = [];
-  const shown = [];
-  for (const it of tab.items) {
-    // A variant of a master playlist listed already: it names it, or (unread) the variant is in
-    // its folder or below.
-    const p = pathOf(it.url);
-    const variantOf = (s) =>
-      s.info && !s.info.failed ? s.info.children.includes(p) : s.frameId === it.frameId && folderOf(s.url) && p.startsWith(folderOf(s.url));
-    if (it.kind === "hls" && shown.some((s) => s.kind === "hls" && variantOf(s))) continue;
-    shown.push(it);
-    const frame = frames[it.frameId] || { players: [] };
-    const player = frame.players.find((v) => v.src === it.url);
-    const info = it.info && !it.info.failed ? it.info : null;
-    out.push({
-      url: it.url,
-      kind: it.kind,
-      mime: it.mime,
-      size: it.size || 0,
-      heights: info ? [...new Set(info.heights)].sort((a, b) => b - a) : player && player.h ? [player.h] : [],
-      width: (!info && player && player.w) || 0,
-      duration: (info ? info.duration : player && player.duration) || 0,
-      live: Boolean(info && info.live),
-      // Protected: its manifest says so, or (unread) its frame's player has a DRM key system.
-      drm: info ? info.drm : isStream(it) && frame.players.some((v) => v.drm),
-    });
-  }
-  return out;
-}
-
-// A file's name from the tab's title when its address ends in a long hash (#345); else, with the
-// popup's switch on (`includeOriginal`), the title before the address's own name; else none: the
-// app names it from the address, as for any download.
-function titledName(url, title, includeOriginal = false) {
-  const last = pathOf(url).split("/").pop() || "";
-  const dot = last.lastIndexOf(".");
-  const stem = dot > 0 ? last.slice(0, dot) : last;
-  const name = String(title || "").replace(/[\\/:*?"<>|]/g, " ").trim().slice(0, 150);
-  const hash = stem.length >= 24 && /^[A-Za-z0-9=_-]+$/.test(stem) && (stem.match(/[-_]/g) || []).length <= 2;
-  if (hash && name) return `${name}${dot > 0 ? last.slice(dot) : ""}`;
-  if (!includeOriginal || !name) return "";
-  const original = addressName(url).replace(/[\\/:*?"<>|\x00-\x1f]/g, " ").trim();
-  return original && original !== "." && original !== ".." ? `${name} - ${original}` : "";
-}
-
-// One of the tab's media, handed to the app as the popup asked: a stream to the Download video
-// window (yt-dlp), a file as a download; with the page that played it (the referrer), the cookies
-// its own server gets, and the browser's User-Agent (`native`). A protected one is never sent.
-async function mediaDownload(tabId, url) {
-  const listed = await mediaList(tabId);
-  const shown = listed.find((x) => x.url === url);
-  if (!shown) return { ok: false, why: "gone" };
-  if (shown.drm) return { ok: false, why: "drm" };
-  const kept = media.get(tabId);
-  const it = kept.items.find((x) => x.url === url);
-  let tab;
-  try {
-    tab = await ext.tabs.get(tabId);
-  } catch {
-    return { ok: false, why: "gone" };
-  }
-  const frame = (kept.frames || {})[it.frameId];
-  const page = frame && /^https?:/i.test(frame) ? frame : tab.url || "";
-  const ctx = { incognito: Boolean(tab.incognito), storeId: tab.cookieStoreId };
-  if (isStream(it)) {
-    return native({
-      video: true,
-      // Asked for: whether the button over videos shows on this site doesn't matter.
-      explicit: true,
-      url: page,
-      src: it.url,
-      title: String(tab.title || "").slice(0, 300),
-      referrer: tab.url && tab.url !== page ? tab.url : "",
-      ...(await videoCookies(it.url, ctx)),
-      ...(ctx.incognito ? { private: true } : {}),
-    });
-  }
-  const { mediaTitleName } = await ext.storage.local.get({ mediaTitleName: false });
-  return handOff({ url: it.url, referrer: page, size: it.size, mime: it.mime, explicit: true, filename: titledName(it.url, tab.title, mediaTitleName), ...ctx });
-}
 
 // ---- the hand-off ------------------------------------------------------------------------
+
+const pathOf = (url) => url.split(/[?#]/)[0];
 
 // Cookies from the store the download belongs to, never another: Firefox names it on the
 // download (private windows and containers each have their own); Chrome's incognito store is "1".
@@ -987,24 +418,6 @@ function header(list) {
 
 async function cookieHeader(url, ctx) {
   return header(await cookiesFor(url, ctx));
-}
-
-// For yt-dlp, which may ask another host of the site than the page's (a YouTube Music page is
-// looked up on www.youtube.com): each cookie with the domain, path and flags the browser keeps,
-// so the app files `.youtube.com`'s sign-in for every host of it and a host's own cookie for
-// that host alone. The header goes too, for an older app.
-async function videoCookies(url, ctx) {
-  const list = await cookiesFor(url, ctx);
-  const cookieJar = list.map((c) => ({
-    name: c.name,
-    value: c.value,
-    domain: c.domain,
-    hostOnly: Boolean(c.hostOnly),
-    path: c.path || "/",
-    secure: Boolean(c.secure),
-    ...(typeof c.expirationDate === "number" ? { expirationDate: c.expirationDate } : {}),
-  }));
-  return { cookies: header(list), cookieJar };
 }
 
 // Has the user left this extension the site? With access limited ("On click", some sites), its
@@ -1747,35 +1160,6 @@ ext.contextMenus.onClicked.addListener(async (info, tab) => {
   const storeId = tab && tab.cookieStoreId;
   if (info.menuItemId === "mdm-link") {
     const url = info.linkUrl || info.srcUrl;
-    // A player's own stream (blob:, a MediaSource) or a stream's manifest: the Download video
-    // window, which reads streams (a manifest downloaded as a file is only a short list).
-    // The manifest's own cookies (its server may not be the page's), as the media list sends.
-    if (url && MANIFEST.test(url)) {
-      const reply = await native({ video: true, explicit: true, url: info.pageUrl, src: url, ...(await videoCookies(url, { incognito, storeId })), private: incognito });
-      if (!reply.ok && reply.why !== "options") explain(reply.why);
-      return;
-    }
-    // A player playing from a blob: has no address yt-dlp can read: the stream its frame loaded,
-    // as the button over videos sends (#155: the page alone was sent, and yt-dlp, not knowing
-    // the site, answered "Unsupported URL"). Firefox names no address at all for a player fed
-    // by a MediaSource (nothing was sent then).
-    const player = info.mediaType === "video" || info.mediaType === "audio";
-    if ((url && /^(blob|mediastream):/i.test(url)) || (player && !url)) {
-      const page = info.frameUrl || info.pageUrl;
-      await mediaBack;
-      const src = await streamFor({ tab, frameId: info.frameId || 0 });
-      const reply = await native({
-        video: true,
-        explicit: true,
-        url: page,
-        ...(src ? { src } : {}),
-        referrer: info.pageUrl && info.pageUrl !== page ? info.pageUrl : "",
-        ...(await videoCookies(src || page, { incognito, storeId })),
-        private: incognito,
-      });
-      if (!reply.ok && reply.why !== "options") explain(reply.why);
-      return;
-    }
     // ftp links too: browsers no longer download them, DWNDO does.
     if (!url || !/^(https?|ftps?|ftpes):/i.test(url)) return;
     const reply = await handOff({ url, referrer: info.pageUrl, incognito, storeId, explicit: true });
@@ -1827,18 +1211,6 @@ function matcher(pattern) {
   return (u) => h.test(u.hostname) && pth.test(u.pathname + u.search);
 }
 
-// Whether this copy of the extension leaves the video button off `url` (the Chrome Web Store's
-// copy: its policy, tools/extension/pack.ps1). Read from its manifest, so the popup says what is true.
-function videoKeptOff(url) {
-  const entry = (ext.runtime.getManifest().content_scripts || []).find((e) => (e.js || []).includes("video.js"));
-  try {
-    const u = new URL(url);
-    return ((entry && entry.exclude_matches) || []).some((p) => matcher(p)(u));
-  } catch {
-    return false;
-  }
-}
-
 // Pages open before the extension was installed or updated get its scripts now (else the
 // button waits for a reload).
 async function injectOpenTabs() {
@@ -1861,22 +1233,7 @@ async function injectOpenTabs() {
   }
 }
 
-// ---- messages from the page (video.js, page.js) and the popup (popup.js) -------------------
-
-// The download button over videos asks: may it show on this page, the button was clicked, its
-// menu. The app decides through the native host; its answer for a site is kept a minute (one
-// question per page load at most). A failure to reach it isn't kept.
-const panelCache = new Map();
-async function panelOn(page) {
-  // The host name without a port: as video.js names the site, and as the app matches sites.
-  const site = new URL(page).hostname;
-  forget(panelCache, 60000);
-  const kept = panelCache.get(site);
-  if (kept) return kept.on;
-  const reply = await native({ panel: true, url: page });
-  if (reply.ok || !reply.why) panelCache.set(site, { on: Boolean(reply.ok), at: Date.now() });
-  return Boolean(reply.ok);
-}
+// ---- messages from the page (page.js) and the popup (popup.js) ------------------------------
 
 // The page the message came from, as the browser knows it (never what the page says). The top
 // frame's is its tab's address, which follows a page that moves in place (history.pushState:
@@ -1889,65 +1246,9 @@ function senderPage(sender) {
   return /^https?:/i.test(u) ? u : null;
 }
 
-// A YouTube page's player, asked for what it plays. In the page's own world, the only place its
-// player's API exists (content scripts are isolated from it, and an injected <script> is refused
-// by its Trusted Types; `scripting` isn't). Run in the page: no outside names, only its arguments.
-function playingAt(x, y) {
-  let best = null;
-  for (const v of document.querySelectorAll("video")) {
-    const r = v.getBoundingClientRect();
-    if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
-    if (!best || r.width * r.height < best.area) best = { v, area: r.width * r.height };
-  }
-  const player = best && best.v.closest(".html5-video-player");
-  try {
-    return player && player.getVideoData ? String(player.getVideoData().video_id || "") : "";
-  } catch {
-    return "";
-  }
-}
-
-const isYouTube = (url) => /(^|\.)(youtube\.com|youtube-nocookie\.com|youtu\.be)$/i.test(siteOf(url));
-
-// The watch address of what the player at `at` (the video's middle, in the sender's frame) plays,
-// or "": a page without such a player, one too old for `world`, a page extensions may not read.
-async function playingVideo(sender, at) {
-  if (!at || !ext.scripting || !sender.tab) return "";
-  try {
-    const [found] = await withTimeout(
-      ext.scripting.executeScript({
-        target: { tabId: sender.tab.id, frameIds: [sender.frameId || 0] },
-        world: "MAIN",
-        func: playingAt,
-        args: [Number(at.x) || 0, Number(at.y) || 0],
-      }),
-      3000,
-    );
-    const id = found && found.result;
-    return /^[\w-]{6,32}$/.test(id || "") ? `https://www.youtube.com/watch?v=${id}` : "";
-  } catch {
-    return "";
-  }
-}
-
-// The address the app looks a video up by: the one video's, never a list's. On YouTube that is
-// what the player plays; else the address the content script named (video.js videoPage), if it is
-// this site's (www, m. and music. are the same site); else the page's. "" on a YouTube page where
-// nothing names the video: its own address is a list (the home page, a channel) to yt-dlp.
-async function videoAddress(m, page, sender) {
-  const named = typeof m.url === "string" && /^https?:/i.test(m.url) ? m.url : "";
-  if (isYouTube(page)) {
-    const playing = await playingVideo(sender, m.at);
-    return playing || (isYouTube(named) ? named : "");
-  }
-  const site = (u) => siteOf(u).replace(/^(www|m|music)\./, "");
-  return named && site(named) === site(page) ? named : page;
-}
-
 async function pageMessage(m, sender) {
   const page = senderPage(sender);
   const tab = sender.tab || {};
-  if (m.type === "panel") return { on: page ? await panelOn(page) : false };
   if (m.type === "link" && typeof m.url === "string") {
     const name = typeof m.name === "string" ? m.name.split(/[\\/]/).pop().slice(0, 255) : "";
     return link(m.url, page || "", Boolean(tab.incognito), name);
@@ -1965,32 +1266,6 @@ async function pageMessage(m, sender) {
     bypass.set(m.url, { at: Date.now() });
     return { ok: true };
   }
-  if (m.type === "video" && page) {
-    await mediaBack;
-    const src = typeof m.src === "string" && /^https?:/i.test(m.src) ? m.src : await streamFor(sender);
-    // A playing stream or file of its own still goes as `src`, with the page for its Referer.
-    const named = await videoAddress(m, page, sender);
-    if (!named && !src) return { ok: false, why: "unnamed" };
-    const own = named || page;
-    const reply = await native({
-      video: true,
-      url: own,
-      ...(src ? { src } : {}),
-      title: typeof m.title === "string" ? m.title.slice(0, 300) : "",
-      referrer: tab.url && tab.url !== own ? tab.url : "",
-      // The cookies of what yt-dlp is given (the app files them under its host): the stream's
-      // own server may not be the page's, and the page's cookies are not for it.
-      ...(await videoCookies(src || own, { incognito: tab.incognito, storeId: tab.cookieStoreId })),
-      ...(tab.incognito ? { private: true } : {}),
-    });
-    return { ok: Boolean(reply.ok), why: reply.why };
-  }
-  if (m.type === "hide-site" && page) {
-    const host = new URL(page).hostname;
-    panelCache.set(host, { on: false, at: Date.now() });
-    const reply = await native({ hideSite: host });
-    return { ok: Boolean(reply.ok) };
-  }
   if (m.type === "options") return { ok: Boolean((await native({ openOptions: true })).ok) };
   return { ok: false };
 }
@@ -2001,12 +1276,8 @@ async function popupMessage(m) {
     const { paused } = await ext.storage.local.get({ paused: false });
     const s = await readStatus();
     const { declined } = await ext.storage.local.get({ declined: null });
-    const remote = await remoteTarget();
-    if (remote) return { connected: true, why: null, remote: remote.url, version: VERSION, paused, declined };
     return { connected: Boolean(r) && (!s.why || s.why === "update-app"), why: s.why, app: s.app, version: VERSION, paused, declined };
   }
-  if (m.type === "remote-pair" && typeof m.url === "string" && typeof m.code === "string") return remotePair(m.url, m.code);
-  if (m.type === "remote-off") return remoteOff();
   if (m.type === "pause") {
     await ext.storage.local.set({ paused: Boolean(m.paused) });
     await syncOpenedRule();
@@ -2020,22 +1291,6 @@ async function popupMessage(m) {
   }
   if (m.type === "open-app") return { ok: Boolean((await native({ open: true })).ok) };
   if (m.type === "open-options") return { ok: Boolean((await native({ openOptions: true, page: "general" })).ok) };
-  // The media the popup's tab loaded (#38), and one of them handed to the app.
-  if (m.type === "media" && Number.isInteger(m.tab)) {
-    const list = await mediaList(m.tab);
-    const tab = await ext.tabs.get(m.tab).catch(() => null);
-    return {
-      media: list,
-      // Why the list is empty, when there's more to say than "nothing yet": this copy keeps the
-      // video button off the site, or the player streams pieces (blob:) no address can name.
-      keptOff: Boolean(tab && videoKeptOff(tab.url)),
-      streamed: !list.length && (await playsStream(m.tab)),
-    };
-  }
-  if (m.type === "media-download" && Number.isInteger(m.tab) && typeof m.url === "string") {
-    const reply = await mediaDownload(m.tab, m.url);
-    return { ok: Boolean(reply.ok), why: reply.why };
-  }
   return { ok: false };
 }
 

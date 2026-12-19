@@ -8,36 +8,6 @@
   "menu": {
     "message": "使用 DWNDO 下載"
   },
-  "video_download": {
-    "message": "下載影片"
-  },
-  "video_more": {
-    "message": "更多選項"
-  },
-  "video_hide_here": {
-    "message": "僅在此影片上隱藏"
-  },
-  "video_never_site": {
-    "message": "永遠不要在 $site$ 上顯示",
-    "placeholders": {
-      "site": {
-        "content": "$1",
-        "example": "example.com"
-      }
-    }
-  },
-  "video_settings": {
-    "message": "按鈕設定..."
-  },
-  "video_sent": {
-    "message": "已傳送至 DWNDO"
-  },
-  "video_failed": {
-    "message": "DWNDO 未安裝或未啟動"
-  },
-  "video_drag": {
-    "message": "拖曳以沿著影片邊緣移動"
-  },
   "menu_selected": {
     "message": "使用 DWNDO 下載選取的連結"
   },
@@ -157,89 +127,5 @@
   },
   "popup_alt": {
     "message": "按住 Alt 鍵並按一下連結，讓瀏覽器下載。"
-  },
-  "popup_media": {
-    "message": "此頁面上的媒體"
-  },
-  "popup_media_none": {
-    "message": "此頁面尚未找到任何影片或音訊。請播放後再重新開啟。"
-  },
-  "popup_media_streamed": {
-    "message": "此頁面的播放器以分段方式串流影片，因此沒有可列出的檔案。請將指標移到影片上，然後使用其「下載影片」按鈕。"
-  },
-  "popup_media_store": {
-    "message": "Chrome 線上應用程式商店的規則使此擴充功能副本無法用於此網站的影片。請參閱「說明」以了解您可以怎麼做。"
-  },
-  "popup_media_download": {
-    "message": "下載"
-  },
-  "popup_media_protected": {
-    "message": "受保護"
-  },
-  "popup_media_live": {
-    "message": "直播"
-  },
-  "video_off": {
-    "message": "此網站的下載按鈕已關閉"
-  },
-  "video_drm": {
-    "message": "受保護的影片：無法儲存"
-  },
-  "video_unnamed": {
-    "message": "無法判斷這是哪部影片：請開啟該影片本身的頁面再試一次"
-  },
-  "popup_send_to": {
-    "message": "傳送下載項目至"
-  },
-  "popup_send_here": {
-    "message": "這部電腦"
-  },
-  "popup_send_remote": {
-    "message": "另一個 DWNDO (伺服器)"
-  },
-  "popup_remote_code": {
-    "message": "配對代碼"
-  },
-  "popup_remote_open": {
-    "message": "開啟它"
-  },
-  "popup_remote_pair": {
-    "message": "配對"
-  },
-  "popup_remote_help": {
-    "message": "開啟其位址一次並接受其憑證，然後從其「選項」、「遠端」、「配對裝置」(或 dwndo-cli pair) 輸入代碼。"
-  },
-  "status_remote": {
-    "message": "下載項目傳送至 $address$",
-    "placeholders": {
-      "address": {
-        "content": "$1",
-        "example": "https://192.168.1.10:8463/"
-      }
-    }
-  },
-  "remote_address": {
-    "message": "輸入其 https:// 位址。"
-  },
-  "remote_unreachable": {
-    "message": "無法連線。請先在此瀏覽器中開啟其位址一次並接受其憑證，然後再試一次。"
-  },
-  "remote_wrong_code": {
-    "message": "代碼錯誤。"
-  },
-  "remote_no_code": {
-    "message": "它現在沒有顯示代碼：請先按一下「配對裝置」。"
-  },
-  "remote_too_soon": {
-    "message": "請稍候片刻，然後再試一次。"
-  },
-  "remote_failed": {
-    "message": "失敗。請再試一次。"
-  },
-  "remote_device_name": {
-    "message": "瀏覽器擴充功能"
-  },
-  "popup_media_title_name": {
-    "message": "在媒體檔案名稱前加上頁面標題"
   }
 }

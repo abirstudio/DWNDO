@@ -8,36 +8,6 @@
   "menu": {
     "message": "DWNDO でダウンロード"
   },
-  "video_download": {
-    "message": "動画をダウンロード"
-  },
-  "video_more": {
-    "message": "その他のオプション"
-  },
-  "video_hide_here": {
-    "message": "この動画では非表示"
-  },
-  "video_never_site": {
-    "message": "$site$ では常に非表示",
-    "placeholders": {
-      "site": {
-        "content": "$1",
-        "example": "example.com"
-      }
-    }
-  },
-  "video_settings": {
-    "message": "ボタンの設定..."
-  },
-  "video_sent": {
-    "message": "DWNDO に送信済み"
-  },
-  "video_failed": {
-    "message": "DWNDO がインストールされていないか、起動していません"
-  },
-  "video_drag": {
-    "message": "ドラッグして動画の端に沿って移動"
-  },
   "menu_selected": {
     "message": "DWNDO で選択したリンクをダウンロード"
   },
@@ -157,89 +127,5 @@
   },
   "popup_alt": {
     "message": "リンクをクリックするときに Alt キーを押したままにすると、ブラウザーでダウンロードされます。"
-  },
-  "popup_media": {
-    "message": "このページのメディア"
-  },
-  "popup_media_none": {
-    "message": "このページでは、まだ動画や音声が見つかりません。再生してから、もう一度開いてください。"
-  },
-  "popup_media_streamed": {
-    "message": "このページのプレーヤーは動画を分割してストリーミングしているため、一覧に表示するファイルはありません。動画にポインターを合わせ、[動画をダウンロード] ボタンを使ってください。"
-  },
-  "popup_media_store": {
-    "message": "Chrome ウェブストアの規則により、このコピーのアドオンはこのサイトの動画には対応していません。対処方法はヘルプをご覧ください。"
-  },
-  "popup_media_download": {
-    "message": "ダウンロード"
-  },
-  "popup_media_protected": {
-    "message": "保護されています"
-  },
-  "popup_media_live": {
-    "message": "ライブ"
-  },
-  "video_off": {
-    "message": "このサイトではダウンロード ボタンがオフになっています"
-  },
-  "video_drm": {
-    "message": "保護されたビデオ: 保存できません"
-  },
-  "video_unnamed": {
-    "message": "どの動画か判別できません。動画自体のページを開いて、そこでお試しください"
-  },
-  "popup_send_to": {
-    "message": "ダウンロードの送信先"
-  },
-  "popup_send_here": {
-    "message": "このコンピューター"
-  },
-  "popup_send_remote": {
-    "message": "別の DWNDO (サーバー)"
-  },
-  "popup_remote_code": {
-    "message": "ペアリング コード"
-  },
-  "popup_remote_open": {
-    "message": "開く"
-  },
-  "popup_remote_pair": {
-    "message": "ペアリング"
-  },
-  "popup_remote_help": {
-    "message": "一度アドレスを開いて証明書を承認し、そのオプション、リモート、デバイスのペアリング (または dwndo-cli pair) からコードを入力してください。"
-  },
-  "status_remote": {
-    "message": "ダウンロードは $address$ に送信されます",
-    "placeholders": {
-      "address": {
-        "content": "$1",
-        "example": "https://192.168.1.10:8463/"
-      }
-    }
-  },
-  "remote_address": {
-    "message": "https:// アドレスを入力してください。"
-  },
-  "remote_unreachable": {
-    "message": "到達できません。このブラウザーで一度アドレスを開き、証明書を承認してから、もう一度お試しください。"
-  },
-  "remote_wrong_code": {
-    "message": "コードが間違っています。"
-  },
-  "remote_no_code": {
-    "message": "現在コードが表示されていません: まず「デバイスのペアリング」をクリックしてください。"
-  },
-  "remote_too_soon": {
-    "message": "しばらく待ってから、もう一度お試しください。"
-  },
-  "remote_failed": {
-    "message": "動作しませんでした。もう一度お試しください。"
-  },
-  "remote_device_name": {
-    "message": "ブラウザー拡張機能"
-  },
-  "popup_media_title_name": {
-    "message": "メディアファイル名の前にページのタイトルを付ける"
   }
 }

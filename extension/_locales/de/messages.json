@@ -8,36 +8,6 @@
   "menu": {
     "message": "Mit DWNDO herunterladen"
   },
-  "video_download": {
-    "message": "Video herunterladen"
-  },
-  "video_more": {
-    "message": "Weitere Optionen"
-  },
-  "video_hide_here": {
-    "message": "Auf diesem Video ausblenden"
-  },
-  "video_never_site": {
-    "message": "Nie auf $site$",
-    "placeholders": {
-      "site": {
-        "content": "$1",
-        "example": "example.com"
-      }
-    }
-  },
-  "video_settings": {
-    "message": "Schaltflächeneinstellungen..."
-  },
-  "video_sent": {
-    "message": "An DWNDO gesendet"
-  },
-  "video_failed": {
-    "message": "DWNDO ist nicht installiert oder wurde nicht gestartet"
-  },
-  "video_drag": {
-    "message": "Ziehen, um es am Videorand zu verschieben"
-  },
   "menu_selected": {
     "message": "Ausgewählte Links mit DWNDO herunterladen"
   },
@@ -157,89 +127,5 @@
   },
   "popup_alt": {
     "message": "Halten Sie Alt gedrückt, während Sie auf einen Link klicken, damit der Browser ihn herunterlädt."
-  },
-  "popup_media": {
-    "message": "Medien auf dieser Seite"
-  },
-  "popup_media_none": {
-    "message": "Auf dieser Seite wurden noch keine Videos oder Sounds gefunden. Spielen Sie ein Video oder einen Sound ab und öffnen Sie dieses Fenster dann erneut."
-  },
-  "popup_media_streamed": {
-    "message": "Der Player dieser Seite streamt das Video in Stücken, daher gibt es keine Datei zum Auflisten. Zeigen Sie auf das Video und nutzen Sie seine Schaltfläche „Video herunterladen“."
-  },
-  "popup_media_store": {
-    "message": "Die Regeln des Chrome Web Store halten diese Kopie des Add-ons von den Videos dieser Website fern. Unter „Hilfe“ steht, was Sie tun können."
-  },
-  "popup_media_download": {
-    "message": "Herunterladen"
-  },
-  "popup_media_protected": {
-    "message": "Geschützt"
-  },
-  "popup_media_live": {
-    "message": "Live"
-  },
-  "video_off": {
-    "message": "Die Download-Schaltfläche ist auf dieser Website deaktiviert"
-  },
-  "video_drm": {
-    "message": "Geschütztes Video: kann nicht gespeichert werden"
-  },
-  "video_unnamed": {
-    "message": "Nicht erkennbar, welches Video das ist: Öffnen Sie seine eigene Seite und versuchen Sie es dort"
-  },
-  "popup_send_to": {
-    "message": "Downloads senden an"
-  },
-  "popup_send_here": {
-    "message": "Dieser Computer"
-  },
-  "popup_send_remote": {
-    "message": "Ein anderer DWNDO (ein Server)"
-  },
-  "popup_remote_code": {
-    "message": "Kopplungscode"
-  },
-  "popup_remote_open": {
-    "message": "Öffnen"
-  },
-  "popup_remote_pair": {
-    "message": "Koppeln"
-  },
-  "popup_remote_help": {
-    "message": "Öffnen Sie die Adresse einmal und akzeptieren Sie das Zertifikat, dann geben Sie einen Code aus den Optionen, Remote, Gerät koppeln (oder dwndo-cli pair) ein."
-  },
-  "status_remote": {
-    "message": "Downloads gehen an $address$",
-    "placeholders": {
-      "address": {
-        "content": "$1",
-        "example": "https://192.168.1.10:8463/"
-      }
-    }
-  },
-  "remote_address": {
-    "message": "Geben Sie die HTTPS://-Adresse ein."
-  },
-  "remote_unreachable": {
-    "message": "Nicht erreicht. Öffnen Sie die Adresse einmal in diesem Browser und akzeptieren Sie das Zertifikat, dann versuchen Sie es erneut."
-  },
-  "remote_wrong_code": {
-    "message": "Falscher Code."
-  },
-  "remote_no_code": {
-    "message": "Es wird jetzt kein Code angezeigt: Klicken Sie dort zuerst auf „Gerät koppeln“."
-  },
-  "remote_too_soon": {
-    "message": "Warten Sie einen Moment, dann versuchen Sie es erneut."
-  },
-  "remote_failed": {
-    "message": "Es hat nicht funktioniert. Versuchen Sie es erneut."
-  },
-  "remote_device_name": {
-    "message": "Browsererweiterung"
-  },
-  "popup_media_title_name": {
-    "message": "Seitentitel vor die Namen von Mediendateien setzen"
   }
 }

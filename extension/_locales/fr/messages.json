@@ -8,36 +8,6 @@
   "menu": {
     "message": "Télécharger avec DWNDO"
   },
-  "video_download": {
-    "message": "Télécharger la vidéo"
-  },
-  "video_more": {
-    "message": "Plus d’options"
-  },
-  "video_hide_here": {
-    "message": "Masquer sur cette vidéo"
-  },
-  "video_never_site": {
-    "message": "Jamais sur $site$",
-    "placeholders": {
-      "site": {
-        "content": "$1",
-        "example": "example.com"
-      }
-    }
-  },
-  "video_settings": {
-    "message": "Paramètres du bouton..."
-  },
-  "video_sent": {
-    "message": "Envoyé à DWNDO"
-  },
-  "video_failed": {
-    "message": "DWNDO n’est pas installé ou n’a pas démarré"
-  },
-  "video_drag": {
-    "message": "Faites glisser pour le déplacer le long du bord de la vidéo"
-  },
   "menu_selected": {
     "message": "Télécharger les liens sélectionnés avec DWNDO"
   },
@@ -157,89 +127,5 @@
   },
   "popup_alt": {
     "message": "Maintenez la touche Alt enfoncée en cliquant sur un lien pour laisser le navigateur le télécharger."
-  },
-  "popup_media": {
-    "message": "Contenu multimédia sur cette page"
-  },
-  "popup_media_none": {
-    "message": "Aucune vidéo ni aucun son n’a encore été détecté sur cette page. Lancez la lecture, puis rouvrez cette fenêtre."
-  },
-  "popup_media_streamed": {
-    "message": "Le lecteur de cette page diffuse la vidéo par morceaux : il n'y a donc aucun fichier à lister. Pointez la vidéo et utilisez son bouton « Télécharger la vidéo »."
-  },
-  "popup_media_store": {
-    "message": "Les règles du Chrome Web Store tiennent cette copie du module à l'écart des vidéos de ce site. L'aide indique ce que vous pouvez faire."
-  },
-  "popup_media_download": {
-    "message": "Télécharger"
-  },
-  "popup_media_protected": {
-    "message": "Protégé"
-  },
-  "popup_media_live": {
-    "message": "En direct"
-  },
-  "video_off": {
-    "message": "Le bouton de téléchargement est désactivé sur ce site"
-  },
-  "video_drm": {
-    "message": "Vidéo protégée : impossible de l’enregistrer"
-  },
-  "video_unnamed": {
-    "message": "Impossible de savoir de quelle vidéo il s'agit : ouvrez sa propre page et réessayez"
-  },
-  "popup_send_to": {
-    "message": "Envoyer les téléchargements vers"
-  },
-  "popup_send_here": {
-    "message": "Cet ordinateur"
-  },
-  "popup_send_remote": {
-    "message": "Un autre DWNDO (un serveur)"
-  },
-  "popup_remote_code": {
-    "message": "Code de jumelage"
-  },
-  "popup_remote_open": {
-    "message": "Ouvrir"
-  },
-  "popup_remote_pair": {
-    "message": "Jumeler"
-  },
-  "popup_remote_help": {
-    "message": "Ouvrez son adresse une fois et acceptez son certificat, puis entrez un code depuis ses Options, Distant, Jumeler un appareil (ou dwndo-cli pair)."
-  },
-  "status_remote": {
-    "message": "Les téléchargements vont vers $address$",
-    "placeholders": {
-      "address": {
-        "content": "$1",
-        "example": "https://192.168.1.10:8463/"
-      }
-    }
-  },
-  "remote_address": {
-    "message": "Entrez son adresse https://."
-  },
-  "remote_unreachable": {
-    "message": "Non atteint. Ouvrez son adresse une fois dans ce navigateur et acceptez son certificat, puis réessayez."
-  },
-  "remote_wrong_code": {
-    "message": "Code incorrect."
-  },
-  "remote_no_code": {
-    "message": "Il n’affiche aucun code pour l’instant : cliquez d’abord sur Jumeler un appareil."
-  },
-  "remote_too_soon": {
-    "message": "Attendez un instant, puis réessayez."
-  },
-  "remote_failed": {
-    "message": "Échec. Réessayez."
-  },
-  "remote_device_name": {
-    "message": "Extension de navigateur"
-  },
-  "popup_media_title_name": {
-    "message": "Ajouter le titre de la page devant les noms des fichiers multimédias"
   }
 }

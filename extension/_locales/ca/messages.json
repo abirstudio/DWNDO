@@ -8,36 +8,6 @@
   "menu": {
     "message": "Baixa amb DWNDO"
   },
-  "video_download": {
-    "message": "Baixa el vídeo"
-  },
-  "video_more": {
-    "message": "Més opcions"
-  },
-  "video_hide_here": {
-    "message": "Amaga només en aquest vídeo"
-  },
-  "video_never_site": {
-    "message": "No ho tornis a mostrar a $site$",
-    "placeholders": {
-      "site": {
-        "content": "$1",
-        "example": "example.com"
-      }
-    }
-  },
-  "video_settings": {
-    "message": "Configuració del botó..."
-  },
-  "video_sent": {
-    "message": "Enviat a DWNDO"
-  },
-  "video_failed": {
-    "message": "DWNDO no està instal·lat o no s'ha iniciat"
-  },
-  "video_drag": {
-    "message": "Arrossegueu per moure'l per la vora del vídeo"
-  },
   "menu_selected": {
     "message": "Baixa els enllaços seleccionats amb DWNDO"
   },
@@ -157,89 +127,5 @@
   },
   "popup_alt": {
     "message": "Mantén premuda la tecla Alt mentre fas clic en un enllaç perquè el navegador el baixi."
-  },
-  "popup_media": {
-    "message": "Contingut multimèdia en aquesta pàgina"
-  },
-  "popup_media_none": {
-    "message": "Encara no s’ha trobat cap vídeo ni cap so en aquesta pàgina. Reprodueix-ne un i torna a obrir-ho."
-  },
-  "popup_media_streamed": {
-    "message": "El reproductor d'aquesta pàgina emet el vídeo a trossos, així que no hi ha cap fitxer per llistar. Apunteu al vídeo i feu servir el seu botó «Baixa el vídeo»."
-  },
-  "popup_media_store": {
-    "message": "Les normes de Chrome Web Store mantenen aquesta còpia del complement lluny dels vídeos d'aquest lloc. A «Ajuda» s'explica què podeu fer."
-  },
-  "popup_media_download": {
-    "message": "Baixa"
-  },
-  "popup_media_protected": {
-    "message": "Protegit"
-  },
-  "popup_media_live": {
-    "message": "En directe"
-  },
-  "video_off": {
-    "message": "El botó de baixada està desactivat en aquest lloc"
-  },
-  "video_drm": {
-    "message": "Vídeo protegit: no es pot desar"
-  },
-  "video_unnamed": {
-    "message": "No es pot saber quin vídeo és: obriu la seva pàgina i torneu-ho a provar allà"
-  },
-  "popup_send_to": {
-    "message": "Enviar baixades a"
-  },
-  "popup_send_here": {
-    "message": "Aquest ordinador"
-  },
-  "popup_send_remote": {
-    "message": "Un altre DWNDO (un servidor)"
-  },
-  "popup_remote_code": {
-    "message": "Codi d'empllaçament"
-  },
-  "popup_remote_open": {
-    "message": "Obrir-lo"
-  },
-  "popup_remote_pair": {
-    "message": "Empllaçar"
-  },
-  "popup_remote_help": {
-    "message": "Obriu la seva adreça una vegada i accepteu el seu certificat, i introduïu un codi des de les seves Opcions, Remot, Empllaçar un dispositiu (o dwndo-cli pair)."
-  },
-  "status_remote": {
-    "message": "Les baixades van a $address$",
-    "placeholders": {
-      "address": {
-        "content": "$1",
-        "example": "https://192.168.1.10:8463/"
-      }
-    }
-  },
-  "remote_address": {
-    "message": "Introduïu la seva adreça https://."
-  },
-  "remote_unreachable": {
-    "message": "No s'ha pogut accedir. Obriu la seva adreça una vegada en aquest navegador i accepteu el seu certificat, i torneu-ho a provar."
-  },
-  "remote_wrong_code": {
-    "message": "Codi incorrecte."
-  },
-  "remote_no_code": {
-    "message": "Ara no mostra cap codi: primer feu clic a Empllaçar un dispositiu allà."
-  },
-  "remote_too_soon": {
-    "message": "Espereu un moment i torneu-ho a provar."
-  },
-  "remote_failed": {
-    "message": "No ha funcionat. Torneu-ho a provar."
-  },
-  "remote_device_name": {
-    "message": "Extensió del navegador"
-  },
-  "popup_media_title_name": {
-    "message": "Afegeix el títol de la pàgina davant dels noms dels fitxers multimèdia"
   }
 }

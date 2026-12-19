@@ -8,36 +8,6 @@
   "menu": {
     "message": "DWNDOతో డౌన్‌లోడ్ చేయండి"
   },
-  "video_download": {
-    "message": "వీడియోను డౌన్‌లోడ్ చేయండి"
-  },
-  "video_more": {
-    "message": "మరిన్ని ఎంపికలు"
-  },
-  "video_hide_here": {
-    "message": "ఈ వీడియోలో దాచు"
-  },
-  "video_never_site": {
-    "message": "$site$లో మళ్లీ ఎప్పుడూ వద్దు",
-    "placeholders": {
-      "site": {
-        "content": "$1",
-        "example": "example.com"
-      }
-    }
-  },
-  "video_settings": {
-    "message": "బటన్ సెట్టింగ్‌లు..."
-  },
-  "video_sent": {
-    "message": "DWNDOకు పంపబడింది"
-  },
-  "video_failed": {
-    "message": "DWNDO ఇన్‌స్టాల్ చేయబడలేదు లేదా ప్రారంభం కాలేదు"
-  },
-  "video_drag": {
-    "message": "వీడియో అంచున తరలించడానికి లాగండి"
-  },
   "menu_selected": {
     "message": "DWNDOతో ఎంచుకున్న లింక్‌లను డౌన్‌లోడ్ చేయండి"
   },
@@ -157,89 +127,5 @@
   },
   "popup_alt": {
     "message": "బ్రౌజర్ ద్వారా డౌన్‌లోడ్ చేయడానికి లింక్‌ను క్లిక్ చేస్తున్నప్పుడు Alt కీని నొక్కి ఉంచండి."
-  },
-  "popup_media": {
-    "message": "ఈ పేజీలోని మీడియా"
-  },
-  "popup_media_none": {
-    "message": "ఈ పేజీలో ఇంకా వీడియో లేదా ఆడియో కనుగొనబడలేదు. ప్లే చేసి, ఆపై దీన్ని మళ్ళీ తెరవండి."
-  },
-  "popup_media_streamed": {
-    "message": "ఈ పేజీ ప్లేయర్ వీడియోను ముక్కలుగా స్ట్రీమ్ చేస్తుంది, కాబట్టి జాబితాలో చూపడానికి ఫైల్ లేదు. వీడియోపై పాయింటర్ ఉంచి దాని «వీడియోను డౌన్‌లోడ్ చేయండి» బటన్‌ను ఉపయోగించండి."
-  },
-  "popup_media_store": {
-    "message": "Chrome Web Store నియమాలు ఈ యాడ్-ఆన్ కాపీని ఈ సైట్ వీడియోలకు దూరంగా ఉంచుతాయి. మీరు ఏమి చేయగలరో «సహాయం» చెబుతుంది."
-  },
-  "popup_media_download": {
-    "message": "డౌన్‌లోడ్ చేయండి"
-  },
-  "popup_media_protected": {
-    "message": "రక్షితం"
-  },
-  "popup_media_live": {
-    "message": "ప్రత్యక్ష ప్రసారం"
-  },
-  "video_off": {
-    "message": "ఈ సైట్‌లో డౌన్‌లోడ్ బటన్ ఆఫ్ చేయబడింది"
-  },
-  "video_drm": {
-    "message": "రక్షిత వీడియో: దీన్ని సేవ్ చేయలేము"
-  },
-  "video_unnamed": {
-    "message": "ఇది ఏ వీడియోనో తెలియడం లేదు: దాని స్వంత పేజీని తెరిచి అక్కడ ప్రయత్నించండి"
-  },
-  "popup_send_to": {
-    "message": "డౌన్‌లోడ్‌లను దీనికి పంపండి"
-  },
-  "popup_send_here": {
-    "message": "ఈ కంప్యూటర్"
-  },
-  "popup_send_remote": {
-    "message": "మరొక DWNDO (ఒక సర్వర్)"
-  },
-  "popup_remote_code": {
-    "message": "జత చేసే కోడ్"
-  },
-  "popup_remote_open": {
-    "message": "దీన్ని తెరవండి"
-  },
-  "popup_remote_pair": {
-    "message": "జత చేయి"
-  },
-  "popup_remote_help": {
-    "message": "దాని చిరునామాను ఒకసారి తెరిచి, దాని సర్టిఫికేట్‌ను ఆమోదించండి, ఆపై దాని ఎంపికలు, రిమోట్, పరికరాన్ని జత చేయి (లేదా dwndo-cli pair) నుండి కోడ్‌ను నమోదు చేయండి."
-  },
-  "status_remote": {
-    "message": "డౌన్‌లోడ్‌లు $address$కి వెళ్తాయి",
-    "placeholders": {
-      "address": {
-        "content": "$1",
-        "example": "https://192.168.1.10:8463/"
-      }
-    }
-  },
-  "remote_address": {
-    "message": "దాని https:// చిరునామాను నమోదు చేయండి."
-  },
-  "remote_unreachable": {
-    "message": "చేరలేదు. ఈ బ్రౌజర్‌లో దాని చిరునామాను ఒకసారి తెరిచి, దాని సర్టిఫికేట్‌ను ఆమోదించి, ఆపై మళ్లీ ప్రయత్నించండి."
-  },
-  "remote_wrong_code": {
-    "message": "తప్పు కోడ్."
-  },
-  "remote_no_code": {
-    "message": "ఇది ఇప్పుడు కోడ్‌ను చూపడం లేదు: ముందుగా అక్కడ పరికరాన్ని జత చేయి క్లిక్ చేయండి."
-  },
-  "remote_too_soon": {
-    "message": "ఒక క్షణం వేచి ఉండి, ఆపై మళ్లీ ప్రయత్నించండి."
-  },
-  "remote_failed": {
-    "message": "ఇది పని చేయలేదు. మళ్లీ ప్రయత్నించండి."
-  },
-  "remote_device_name": {
-    "message": "బ్రౌజర్ పొడిగింపు"
-  },
-  "popup_media_title_name": {
-    "message": "మీడియా ఫైల్ పేర్ల ముందు పేజీ శీర్షికను జోడించు"
   }
 }

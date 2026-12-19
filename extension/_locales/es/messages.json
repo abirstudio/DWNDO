@@ -8,36 +8,6 @@
   "menu": {
     "message": "Descargar con DWNDO"
   },
-  "video_download": {
-    "message": "Descargar vídeo"
-  },
-  "video_more": {
-    "message": "Más opciones"
-  },
-  "video_hide_here": {
-    "message": "Ocultar en este vídeo"
-  },
-  "video_never_site": {
-    "message": "Nunca en $site$",
-    "placeholders": {
-      "site": {
-        "content": "$1",
-        "example": "example.com"
-      }
-    }
-  },
-  "video_settings": {
-    "message": "Configuración del botón..."
-  },
-  "video_sent": {
-    "message": "Enviado a DWNDO"
-  },
-  "video_failed": {
-    "message": "DWNDO no está instalado o no se inició"
-  },
-  "video_drag": {
-    "message": "Arrastrar para moverlo por el borde del vídeo"
-  },
   "menu_selected": {
     "message": "Descargar enlaces seleccionados con DWNDO"
   },
@@ -157,89 +127,5 @@
   },
   "popup_alt": {
     "message": "Mantén pulsado Alt mientras haces clic en un enlace para que lo descargue el navegador."
-  },
-  "popup_media": {
-    "message": "Contenido multimedia en esta página"
-  },
-  "popup_media_none": {
-    "message": "Aún no se ha encontrado ningún vídeo ni sonido en esta página. Reprodúcelo y vuelve a abrir esto."
-  },
-  "popup_media_streamed": {
-    "message": "El reproductor de esta página emite el vídeo por partes, así que no hay ningún archivo que mostrar. Señala el vídeo y usa su botón «Descargar vídeo»."
-  },
-  "popup_media_store": {
-    "message": "Las normas de Chrome Web Store mantienen esta copia del complemento alejada de los vídeos de este sitio. En «Ayuda» se explica qué puedes hacer."
-  },
-  "popup_media_download": {
-    "message": "Descargar"
-  },
-  "popup_media_protected": {
-    "message": "Protegido"
-  },
-  "popup_media_live": {
-    "message": "En directo"
-  },
-  "video_off": {
-    "message": "El botón de descarga está desactivado en este sitio"
-  },
-  "video_drm": {
-    "message": "Vídeo protegido: no se puede guardar"
-  },
-  "video_unnamed": {
-    "message": "No se puede saber qué vídeo es: abre su propia página e inténtalo allí"
-  },
-  "popup_send_to": {
-    "message": "Enviar descargas a"
-  },
-  "popup_send_here": {
-    "message": "Este equipo"
-  },
-  "popup_send_remote": {
-    "message": "Otro DWNDO (un servidor)"
-  },
-  "popup_remote_code": {
-    "message": "Código de emparejamiento"
-  },
-  "popup_remote_open": {
-    "message": "Abrir"
-  },
-  "popup_remote_pair": {
-    "message": "Emparejar"
-  },
-  "popup_remote_help": {
-    "message": "Abra su dirección una vez y acepte su certificado, luego escriba un código de sus Opciones, Remoto, Emparejar un dispositivo (o dwndo-cli pair)."
-  },
-  "status_remote": {
-    "message": "Las descargas van a $address$",
-    "placeholders": {
-      "address": {
-        "content": "$1",
-        "example": "https://192.168.1.10:8463/"
-      }
-    }
-  },
-  "remote_address": {
-    "message": "Escriba su dirección https://."
-  },
-  "remote_unreachable": {
-    "message": "No se ha podido conectar. Abra su dirección una vez en este navegador y acepte su certificado, luego inténtelo de nuevo."
-  },
-  "remote_wrong_code": {
-    "message": "Código incorrecto."
-  },
-  "remote_no_code": {
-    "message": "Ahora no muestra ningún código: haga clic primero en Emparejar un dispositivo allí."
-  },
-  "remote_too_soon": {
-    "message": "Espere un momento y vuelva a intentarlo."
-  },
-  "remote_failed": {
-    "message": "No funcionó. Inténtelo de nuevo."
-  },
-  "remote_device_name": {
-    "message": "Extensión del navegador"
-  },
-  "popup_media_title_name": {
-    "message": "Añadir el título de la página delante de los nombres de los archivos multimedia"
   }
 }
