@@ -69,7 +69,7 @@ From top to bottom:
   - **Tasks** — add downloads, batch downloads; import and export the list; exit.
   - **File** — the selected download: **Stop Download**, **Remove**, **Download Now**, **Redownload**.
   - **Downloads** — **Pause All**, **Stop All**, **Delete All Completed**, **Find**, the **Scheduler**, queues, the **Speed Limiter** and **Options**.
-  - **View** — show or hide the categories, sort the list (**Arrange files**), **Dark Mode support**, **Always dark**, **Theme**, **Interface size** (every window larger, 100 % to 200 %; **Ctrl +**, **Ctrl −** and **Ctrl 0** too) and **Language**.
+  - **View** — show or hide the categories, sort the list (**Arrange files**), **Dark Mode support**, **Always dark**, **Interface size** (every window larger, 100 % to 200 %; **Ctrl +**, **Ctrl −** and **Ctrl 0** too) and **Language**.
   - **Help** — the user guide on GitHub, **Keyboard shortcuts**, **Report a problem**, **Check for updates**, **About**, **Tell a friend** and **Support DWNDO** (its creator's GitHub page: optional, nothing in DWNDO changes).
 - **Toolbar.** **Add URL**, **Resume**, **Stop**, **Stop All**, **Delete**, **Delete Completed**, **Options**, **Scheduler**, **Start Queue**, **Stop Queue**. The small arrow next to **Start Queue** and **Stop Queue** opens more choices.
 - **Categories** (left). Choose what the list shows: **All Downloads**, **Unfinished**, **Finished** and **Queues**, each with its categories. Drag the gap between the pane and the list to make it wider.
@@ -84,23 +84,7 @@ DWNDO follows your system: when Windows is set to dark mode, so is DWNDO. To kee
 
 ## Themes
 
-**View → Theme** changes DWNDO's look at once, keeping its layout:
-
-- **DWNDO**: the default look: deep charcoal surfaces, a violet accent, cyan links, rounded controls and roomier rows.
-- **Classic**: the inherited download-manager look.
-- **Native**: Windows' colours. Windows' accent colour (Settings → Personalization →
-  Colors) and, when it is on, its contrast theme. It follows them when you change them.
-- **High contrast**: black and white, a bright accent, every edge drawn, text at 7:1 or more.
-
-![View → Theme open: DWNDO, Classic, Native and High contrast](images/help/view-theme.webp)
-*View → Theme switches at once, keeping the layout.*
-
-<!-- pictures -->
-
-- ![The main window's toolbar and categories in the Classic theme](images/help/theme-classic.webp)
-  *Classic*
-- ![The main window's toolbar and categories in the High contrast theme](images/help/theme-high-contrast.webp)
-  *High contrast*
+DWNDO has its own look: deep charcoal surfaces, a violet accent, cyan links, rounded controls and roomier rows. Light and dark follow the system, or **View → Dark Mode support** and **Always dark** (above). The theme menu is not in this build: the new shell brings its own theme switch.
 
 ## The tray icon
 

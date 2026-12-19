@@ -21,7 +21,7 @@ The v2 rebuild narrows DWNDO to the download manager core and rebuilds the shell
 - RSS feeds.
 - Archive extraction.
 - Theme files, Base16/pywal, the renderer picker, sounds and `.ef2` import/export. The built-in DWNDO, Classic, High contrast and Native themes stay.
-- The headless server and the MCP/automation API.
+- The headless server and the MCP server (the automation API stays).
 - The extension's video overlay (`video.js`) and media list.
 
 ### Migration

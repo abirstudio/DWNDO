@@ -10,8 +10,8 @@ DWNDO started from Mister Download Manager 0.5.2 with its full feature surface. 
 - **Video, gallery and helper-tool downloads**: the yt-dlp video window, gallery-dl picture downloads, and the ffmpeg and other helper tools.
 - **RSS feeds** and their automatic downloads.
 - **Archive extraction**: zip, 7z and rar files are downloaded as files, not unpacked.
-- **Theme files and the renderer picker**: custom `.toml` themes, Base16/pywal colours, choosing the renderer, sounds, and `.ef2` import/export. The built-in themes (DWNDO, Classic, High contrast, Native) stay.
-- **The headless server and the MCP/automation API** for AI assistants and other programs.
+- **Theme files and the renderer picker**: custom `.toml` themes, Base16/pywal colours, choosing the renderer, sounds, and `.ef2` import/export. The theme menu goes too: the app runs in the DWNDO look, and light or dark follows Dark Mode support and Always dark; the new shell brings its own theme switch.
+- **The headless server and the MCP server** for AI assistants (the automation API stays, for scripts).
 - **Extra command line commands**: the torrent, video, gallery and install commands, `pair`, and `--direct` are gone; `dwndo-cli` keeps the download commands.
 - **The extension's video overlay**: the download button over videos and the media list. The extension still catches direct file downloads and hands them to the app.
 

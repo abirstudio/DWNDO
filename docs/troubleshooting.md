@@ -67,17 +67,12 @@ DWNDO tells Windows it draws for each monitor's own scale, so Windows never stre
 
 ## The window freezes or draws wrongly
 
-On Windows, DWNDO draws its windows with Direct3D 12; on Linux and macOS, with OpenGL, or with Vulkan (Linux) or Metal (macOS) when you choose them. A graphics driver can still misbehave: a window that holds still for seconds, flickers, or shows wrong colours or blocks. Try the other one: choose **View → Draw with → OpenGL** (or **Direct3D**, **Vulkan**, **Metal**), then quit DWNDO (**Tasks → Exit**) and start it again. Choosing the first one goes back the same way.
-
-![View → Draw with open: OpenGL and Direct3D](images/help/draw-with.webp)
-*View → Draw with: the other way of drawing.*
-
-- If Direct3D, Vulkan or Metal can't start on your computer (no driver for it, some virtual machines), or its first window doesn't show within 10 seconds of its own (the time DWNDO spends loading your list and its icons doesn't count, however slow the computer is just after it starts), DWNDO draws with OpenGL, and **View → Draw with** says so and why. Choosing it again tries it again at the next start.
+On Windows, DWNDO draws its windows with Direct3D 12; on Linux and macOS, with OpenGL, or with Vulkan (Linux) or Metal (macOS). A graphics driver can still misbehave: a window that holds still for seconds, flickers, or shows wrong colours or blocks. When the system's graphics API can't start, DWNDO falls back to OpenGL by itself, so try quitting DWNDO (**Tasks → Exit**) and starting it again, and update the graphics driver.
 - On Linux, Vulkan needs your graphics card's Vulkan driver: Mesa's (`mesa-vulkan-drivers` on Ubuntu and Debian, `vulkan-radeon` or `vulkan-intel` on Arch) for AMD and Intel, NVIDIA's own driver for NVIDIA.
 - If neither can start, DWNDO draws with a software renderer (Microsoft's on Windows, Mesa's on Linux), so the window still opens (Remote Desktop, a virtual machine without a graphics driver). It works, but keeps the processor busier.
-- If the graphics card is reset while DWNDO runs (a driver update), DWNDO starts again by itself. Lost twice in 10 minutes, it goes back to OpenGL, and **View → Draw with** says why.
+- If the graphics card is reset while DWNDO runs (a driver update), DWNDO starts again by itself. Lost twice in 10 minutes, it goes back to OpenGL.
 - Updating the graphics driver from the card maker's site (Intel, AMD or NVIDIA) fixes many of these problems.
-- A freeze whose report shows the window thread inside the graphics driver as it shows a frame (`ig4icd64.dll` or `ig9icd64.dll` for Intel, `nvoglv64.dll` for NVIDIA, `atio6axx.dll` for AMD, under `opengl32.dll`) is the driver's OpenGL stuck, not DWNDO: on Windows, choose **View → Draw with → Direct3D** (the default) and restart DWNDO, and update the graphics driver. If **Draw with** says Direct3D didn't start there, the line under it says why.
+- A freeze whose report shows the window thread inside the graphics driver as it shows a frame (`ig4icd64.dll` or `ig9icd64.dll` for Intel, `nvoglv64.dll` for NVIDIA, `atio6axx.dll` for AMD, under `opengl32.dll`) is the driver's OpenGL stuck, not DWNDO: update the graphics driver, and restart DWNDO.
 - A freeze or crash report says which one was drawing, on which graphics card and driver, and why that one (chosen, the default, or the other one failing), on its `Drawing with:` line near the top: include it when you report a problem. A freeze report also says whether DWNDO was busy, waiting, or hardly ran at all (a computer too busy to run it); see [Crash reports](crash-reports.md).
 
 ## The setup or DWNDO won't start

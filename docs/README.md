@@ -56,4 +56,4 @@ Pages inherited from the upstream project may still describe Linux or macOS deta
 
 ---
 
-> Some screenshots in these docs come from the upstream project and show its classic look. DWNDO 0.1.0 starts in its own dark theme; the classic theme remains available in View → Theme.
+> Some screenshots in these docs come from the upstream project and show its classic look. DWNDO starts in its own dark theme; light and dark follow the system or View → Dark Mode support and Always dark.

@@ -6,7 +6,7 @@ DWNDO 0.1.0 targets **Windows 10/11 x64**. The source keeps the upstream cross-p
 
 | Tool | Version | Needed for |
 | --- | --- | --- |
-| [Rust](https://rustup.rs/) | 1.95 or newer, MSVC toolchain recommended | the app, CLI, native host and MCP server |
+| [Rust](https://rustup.rs/) | 1.95 or newer, MSVC toolchain recommended | the app, CLI and native host |
 | Visual Studio Build Tools | 2022, "Desktop development with C++" workload | the linker and Windows resource embedding |
 | [Inno Setup](https://jrsoftware.org/isinfo.php) | 6.x | the installer (portable ZIPs work without it) |
 | PowerShell | 5.1 or newer | build scripts |
@@ -41,7 +41,7 @@ powershell -ExecutionPolicy Bypass -File tools/installer/build.ps1
 
 The script:
 
-1. builds `mdm-app`, `mdm-nmhost`, `mdm-cli` and `mdm-mcp` in release mode;
+1. builds `mdm-app`, `mdm-nmhost` and `mdm-cli` in release mode;
 2. packs the browser extension (`tools/extension/pack.ps1`);
 3. builds the Inno Setup installer from `tools/installer/mdm.iss`;
 4. creates the portable ZIP (with a `data` folder);

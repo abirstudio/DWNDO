@@ -118,6 +118,14 @@ Filename: "{app}\{#HostExe}"; Parameters: "--unregister --all-users"; Flags: run
 [UninstallDelete]
 Type: files; Name: "{app}\com.abirstudio.dwndo.host*.json"
 
+[InstallDelete]
+; v0.1 shipped an MCP server and an extension with the video overlay: Inno installs over the
+; old version without running its uninstaller, so its extra files go before the new ones.
+; check-scope: allow-begin
+Type: files; Name: "{app}\dwndo-mcp.exe"
+Type: filesandordirs; Name: "{app}\extension"
+; check-scope: allow-end
+
 [Code]
 const
   RunningMutex = 'DWNDO.Running';
@@ -149,6 +157,34 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   ExitRunningApp(ExpandConstant('{app}\{#AppExe}'));
   Result := '';
+end;
+
+{ check-scope: allow-begin }
+{ v0.1 could take .torrent files and magnet links; v2 doesn't. On an upgrade their classes go,
+  but only while they still point at us (another program may have taken them over since):
+  the same check v0.1's own uninstaller made. Magnet's keys had no uninstall flags, so without
+  this they would outlive both the app and its uninstaller. }
+procedure ForgetV01Associations;
+var
+  Key, Value: String;
+begin
+  Key := 'Software\Classes\magnet';
+  if RegQueryStringValue(HKA, Key + '\shell\open\command', '', Value)
+     and (Pos(Lowercase(ExpandConstant('{app}\{#AppExe}')), Lowercase(Value)) > 0) then
+    RegDeleteKeyIncludingSubkeys(HKA, Key);
+  Key := 'Software\Classes\.torrent';
+  if RegQueryStringValue(HKA, Key, '', Value) and (Value = 'DWNDO.torrent') then
+  begin
+    RegDeleteKeyIncludingSubkeys(HKA, 'Software\Classes\DWNDO.torrent');
+    RegDeleteValue(HKA, Key, '');
+  end;
+  RegDeleteValue(HKA, Key + '\OpenWithProgids', 'DWNDO.torrent');
+end;
+{ check-scope: allow-end }
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then ForgetV01Associations;
 end;
 
 function InitializeUninstall(): Boolean;
