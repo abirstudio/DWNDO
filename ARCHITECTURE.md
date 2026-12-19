@@ -6,20 +6,21 @@ Status: Phase 0 (audit). Nothing below the "target" line is built yet.
 
 ## 1. Current architecture (verified 2026-12-19)
 
-A Rust workspace (edition 2024, rust-version 1.95, `resolver = 3`, GPL-3.0-or-later), all members under `crates/*`: 10 crates, about 86,700 lines of Rust.
+A Rust workspace (edition 2024, rust-version 1.95, `resolver = 3`, GPL-3.0-or-later), all members under `crates/*`: 11 crates, about 87,000 lines of Rust.
 
 | Crate | Lines | Role | Origin |
 |---|---:|---|---|
 | `app` (`mdm-app`) | 53,526 | The desktop app (`dwndo.exe`): egui UI and application logic | MDM-derived |
 | `engine` (`mdm-engine`) | 13,730 | The download engine: HTTP(S)/FTP(S), segmentation, resume, proxy, DNS, checksums | MDM-derived |
 | `labserver` (`mdm-labserver`) | 5,296 | Range/FTP test server with fault injection | MDM-derived |
-| `spike` (`dwndo-spike`) | 4,135 | Graphite Drawer shell prototype | DWNDO original (prototype) |
+| `dwn-do-ui` (`dwndo-shell`) | 4,135 | The Graphite Drawer shell: the approved desktop UI (its design system, downloads view, drawer, window chrome) | DWNDO original (D-003) |
 | `ipc` (`mdm-ipc`) | 2,603 | Single-instance channel, data folder, capture rules, automation API types | MDM-derived |
 | `crash` (`mdm-crash`) | 2,353 | Crash/freeze monitor and reports | MDM-derived |
 | `tools` (`mdm-tools`) | 2,228 | System helpers: update, servers, processes, OpenPGP, macOS | MDM-derived |
 | `nmhost` (`mdm-nmhost`) | 1,870 | Browser native-messaging host | MDM-derived |
 | `cli` (`mdm-cli`) | 614 | Headless download commands and automation API commands | MDM-derived |
 | `geo` (`mdm-geo`) | 347 | IP-to-country table (DB-IP Lite, CC BY 4.0) | MDM-derived |
+| `dwn-do-model` | ~450 | DWNDO's domain model (downloads, statuses, segments, events) and the shell/backend boundary (`DownloadList`, `DownloadActions`) | DWNDO original |
 
 Outside the workspace: `extension/` (MV3 Chromium, Firefox, Safari), `tools/` (installer, extension packing, i18n, lab), `i18n/` (87 TSV catalogs), `docs/`, `art/`.
 

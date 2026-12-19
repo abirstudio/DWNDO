@@ -32,7 +32,8 @@ Sources: the repository at commit `34fa466`, `docs/ARCHITECTURE.md` (inherited),
 | i18n catalogs (`i18n/`) | 87 TSV files, craft-i18n | MDM texts + DWNDO | keep | 4 | Medium: new strings need translations |
 | Test server (`crates/labserver`) | Range/FTP fault server | MDM | adapt into `dwn-do-testing` | 1-3 | Low |
 | Test suite | 602 passed, 13 ignored | MDM mostly | keep as the migration's oracle | 1-6 | High if dropped: it is the only proof |
-| Shell prototype (`crates/spike`) | Graphite Drawer | DWNDO | keep: promote to the production shell (D-003) | 4 | Low: it is DWNDO's own code |
+| Shell (`dwn-do-ui`, `dwndo-shell`) | Graphite Drawer | DWNDO | keep: promoted from `crates/spike` to `crates/dwn-do-ui` (D-003) | 4 | Low: it is DWNDO's own code |
+| Backend boundary (`dwn-do-model::backend`) | `DownloadList`, `DownloadActions` traits | DWNDO | keep: the shell's only door to any backend | 1-4 | Low: object-safe, tested with a fake |
 | Inherited docs (`docs/`) | User guide, architecture | MDM + DWNDO edits | adapt | 6 | Low |
 | DWNDO docs (README, PROJECT_AUDIT, BUILD, this set) | DWNDO's | DWNDO | keep | - | None |
 | `art/` (DWNDO artwork, placeholder icon) | Own | DWNDO | keep | 6 | Final icon open |

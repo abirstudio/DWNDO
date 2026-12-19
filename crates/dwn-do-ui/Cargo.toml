@@ -1,6 +1,6 @@
 [package]
-name = "dwndo-spike"
-description = "Throwaway shell prototype for the DWNDO v2 UI review"
+name = "dwn-do-ui"
+description = "DWNDO's desktop shell: the Graphite Drawer interface"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,7 +9,7 @@ authors.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "dwndo-spike"
+name = "dwndo-shell"
 path = "src/main.rs"
 
 [dependencies]
