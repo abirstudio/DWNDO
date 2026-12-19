@@ -42,6 +42,8 @@ struct ListFile {
 pub struct Migration {
     /// Torrent, video, gallery and remote records skipped (v2 is download-only).
     pub skipped_removed: usize,
+    /// Debrid accounts v0.1 listed in its settings; their keychain entries go.
+    pub removed_accounts: usize,
     /// Settings schema the file was written with; 0 for files from before schemas.
     pub from_schema: u32,
 }
@@ -55,7 +57,6 @@ pub struct Loaded {
     pub columns: Option<Layout>,
     pub settings: Settings,
     pub queues: Vec<Queue>,
-    #[allow(dead_code)] // read by migrate.rs from Task 11
     pub migration: Migration,
 }
 
@@ -73,6 +74,7 @@ pub fn load() -> Loaded {
         queues: Vec::new(),
         migration: Migration {
             skipped_removed: 0,
+            removed_accounts: 0,
             from_schema: crate::settings::SCHEMA,
         },
     };
@@ -171,9 +173,15 @@ fn parse_bytes(bytes: &[u8]) -> Option<ListFile> {
         items.retain(|item| !item_is_removed(item));
         skipped = before - items.len();
     }
+    let removed_accounts = value
+        .get("settings")
+        .and_then(|s| s.get("debrid_accounts"))
+        .and_then(|a| a.as_array())
+        .map_or(0, Vec::len);
     let mut file: ListFile = serde_json::from_value(value).ok()?;
     file.migration = Migration {
         skipped_removed: skipped,
+        removed_accounts,
         from_schema: file.settings.schema,
     };
     Some(file)
@@ -646,5 +654,17 @@ mod tests {
         assert_eq!(f.items[0].id, 1);
         assert_eq!(f.migration.skipped_removed, 4);
         assert_eq!(f.next_id, 9);
+    }
+
+    #[test]
+    fn old_debrid_accounts_are_counted_for_migration() {
+        let json = br#"{
+          "next_id": 1, "version": 2, "items": [],
+          "settings": { "schema": 1, "debrid_accounts": [{ "id": 1 }, { "id": 2 }] }
+        }"#;
+        let f = parse_bytes_for_test(json).expect("a list");
+        assert_eq!(f.migration.removed_accounts, 2);
+        assert_eq!(f.migration.from_schema, 1);
+        assert_eq!(f.settings.schema, 1);
     }
 }

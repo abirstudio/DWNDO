@@ -421,6 +421,22 @@ impl Vault {
         }
     }
 
+    /// Delete this data folder's entry for `key` (`debrid/3`), if the keychain has one. Used by
+    /// the v2 migration for removed debrid accounts; site logins and other keys stay.
+    pub fn forget_key(&self, key: &str) -> Result<(), Fault> {
+        if !self.writes {
+            return Ok(());
+        }
+        let target = self.target(key);
+        self.store.delete(&target.service, &target.account)?;
+        let mut s = self.lock();
+        s.held.remove(&target);
+        s.unread.remove(key);
+        s.failed.remove(&target);
+        s.queued.remove(&target);
+        Ok(())
+    }
+
     /// Every entry of the service, whichever data folder wrote it: how many went.
     pub fn forget_all(&self) -> Result<usize, Fault> {
         let mut n = 0;

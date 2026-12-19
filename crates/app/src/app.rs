@@ -711,12 +711,19 @@ impl App {
         loaded: store::Loaded,
         start: crate::Start,
     ) -> Self {
+        // v0.1 → v2: keychain cleanup and the one migration log line (`store::load` already
+        // counted what it skipped); the settings are written back with the new schema below.
+        let migration = crate::migrate::run(&loaded);
+        let migrated = migration.changed();
         // The look (#45): the chosen theme before anything is drawn.
         crate::theme::select(&crate::theme::startup_id(), ctx);
         crate::theme::apply(ctx);
         // The zoom main.rs started at (View → Interface size, #262).
         let zoom = crate::scale::startup(loaded.settings.interface_size);
         let mut settings = loaded.settings;
+        if migrated {
+            settings.schema = crate::settings::SCHEMA;
+        }
         if settings.limiter_on_startup {
             settings.speed_limit_on = true;
         }
@@ -898,7 +905,7 @@ impl App {
             duplicates_waiting: Default::default(),
             duplicate_cleared: false,
             downloads,
-            dirty: false,
+            dirty: migrated,
             secrets_confirmed: 0,
             last_save: Instant::now(),
             saver: store::Saver::new(),

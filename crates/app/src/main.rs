@@ -20,6 +20,7 @@ mod icons;
 mod langpick;
 mod launch;
 mod list;
+mod migrate;
 mod model;
 mod native;
 mod netwatch;
