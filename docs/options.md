@@ -2,7 +2,7 @@
 
 [← Back to docs index](README.md)
 
-Open **Downloads → Options**, or click **Options** on the toolbar. The window has twelve pages on two rows of tabs. **OK** saves your changes; closing the window or pressing **Esc** throws them away.
+Open **Downloads → Options**, or click **Options** on the toolbar. The window has eight pages on two rows of tabs. **OK** saves your changes; closing the window or pressing **Esc** throws them away.
 
 Some buttons are greyed. They belong to features that aren't built yet.
 
@@ -18,7 +18,6 @@ Some buttons are greyed. They belong to features that aren't built yet.
 - **Keep running when closing the window** — closing the main window hides it in the notification area instead of quitting, and downloads, queues and schedules go on. On by default; unticked, closing quits DWNDO (so a [portable copy](portable.md)'s folder can then be deleted). If there is no icon for DWNDO at all — not even behind the ^ hidden icons — the window minimizes to the taskbar instead, so downloads continue and the window stays reachable; an icon behind ^ can be clicked to bring it back, or start DWNDO again. Greyed where no tray shows DWNDO's icon (some Linux desktops): closing quits there.
 - **Minimize to the notification area** — Minimize hides the main window, and a download's progress window, in the notification area; downloads go on. On by default. Where the tray has no icon, the main window minimizes to the taskbar instead. The close setting above is separate; when it is on, closing hides there too (or minimizes to the taskbar if there is no icon at all). Greyed where no tray shows DWNDO's icon (some Linux desktops); in a Wayland session the main window stays minimized in the dock, since Wayland can't hide a window.
 - **Capture downloads from the following browsers** — untick a browser to leave its downloads alone.
-- **Customize DWNDO Download panels in browsers → Edit...** — the download button over videos on web pages: turn it off, or list the sites it never shows on (separate them by spaces; `*.example.com` covers its subdomains). See [Browser integration](browser-integration.md#the-download-button-over-videos).
 
 See [Browser integration](browser-integration.md).
 
@@ -36,7 +35,7 @@ See [Browser integration](browser-integration.md).
 *Save to: each category's file types and folder.*
 
 - **Category** — choose a category to see and change its settings below.
-- **New** — make your own category. **Edit...** changes the selected one: its name, file types and folder. The built-in categories (Compressed, Documents, Music, Programs, Video) can be renamed, given other file types and deleted like your own; a renamed one keeps its folder. General and Torrents change only their folder.
+- **New** — make your own category. **Edit...** changes the selected one: its name, file types and folder. The built-in categories (Compressed, Documents, Music, Programs, Video) can be renamed, given other file types and deleted like your own; a renamed one keeps its folder. General changes only its folder.
 - **Restore the built-in categories** — brings the built-in categories back as they came, after you renamed, retyped or deleted them.
 - **Automatically put in "…" category the following file types** — the file types that go to this category.
 - **Default download directory for "…" category** — the category's folder. Type a path or click **Browse**.
@@ -75,7 +74,7 @@ DWNDO doesn't use a temporary folder: every connection writes straight into the 
   - **If it can't be reached, use the system's DNS**: off by default, so a DNS that doesn't answer stops the download with a message naming it rather than quietly showing your lookups to the system's DNS. A name the DNS says doesn't exist never falls back (that would undo a filtering DNS).
   - **Test** asks it for github.com and shows how long it took.
 
-  The names in your hosts file, and local names (single words, `.local`, `.lan`, `.home.arpa`, `.internal`, `localhost`), stay with the system's DNS. Video pages (yt-dlp) and image galleries (gallery-dl) use the DNS you chose only while a [network adapter](#proxy--socks) is chosen; otherwise, like torrent trackers, they use the system's. With a proxy, the proxy looks up the names of the sites it reaches for you.
+  The names in your hosts file, and local names (single words, `.local`, `.lan`, `.home.arpa`, `.internal`, `localhost`), stay with the system's DNS. With a proxy, the proxy looks up the names of the sites it reaches for you.
 
 More in [Connections and speed](connections-and-speed.md).
 
@@ -93,10 +92,9 @@ More in [Connections and speed](connections-and-speed.md).
   - A proxy that asks for a login the VPN extension gives itself can't be shared: no other program has that login. The download then stops and says so, rather than going without the proxy. Use the VPN's own app, or choose its adapter under **Network adapter**.
   - In Firefox, DWNDO sees the proxy the browser's own request for the file took, including the ones a VPN extension picks for each request. In Chrome and the other Chromium browsers, it sees the browser's proxy settings: the server for the download's scheme (honouring their bypass list) or their proxy auto-config script.
   - When the browser used no proxy, and **No proxy/socks** is chosen, DWNDO uses Windows' proxy settings, as browsers do.
-- **Network adapter** — **Any (the system chooses)** is the default. Pick an adapter, usually your VPN's, and every connection DWNDO opens goes out through it, or not at all. That covers downloads, FTP, torrents, video pages and image galleries, the DNS you chose, DWNDO's own downloads and the update check. It works as a kill switch: when the adapter disconnects, or the VPN is switched off, nothing goes out through your normal connection. Running downloads stop with "… is not connected" and start again when the adapter is back. The line under the list shows the adapter's address, or that it isn't connected.
+- **Network adapter** — **Any (the system chooses)** is the default. Pick an adapter, usually your VPN's, and every connection DWNDO opens goes out through it, or not at all. That covers downloads, FTP, the DNS you chose, DWNDO's own downloads and the update check. It works as a kill switch: when the adapter disconnects, or the VPN is switched off, nothing goes out through your normal connection. Running downloads stop with "… is not connected" and start again when the adapter is back. The line under the list shows the adapter's address, or that it isn't connected.
   - How it holds: Windows binds the adapter's own address. Windows then sends those packets only through that adapter (its strong host model). Linux binds the device itself (Linux 5.7 or newer), and macOS binds the interface. An address of a kind the adapter doesn't have (IPv6 on an IPv4-only VPN) is refused, not sent around it.
   - The system's DNS asks the names in its own way, and Windows may ask over every adapter. To keep the names inside the adapter too, choose a DNS under [Connection](#connection) → **DNS**: DWNDO then asks it through the adapter.
-  - Video pages and image galleries: yt-dlp, gallery-dl and the ffmpeg yt-dlp starts can't be held to an adapter themselves, so while one is chosen DWNDO gives them a proxy of its own on this computer (`127.0.0.1`, with a password only they get). DWNDO opens their connections through the adapter, as it opens its own, and looks the names up with the DNS you chose. When the adapter disconnects, their connections close and the downloads stop with the others. Video formats that can't go through a proxy (RTMP, RTSP, MMS, FTP) are refused rather than sent around it.
   - Not held to the adapter yet, so they don't start while one is chosen: `ftps://` (implicit TLS; `ftp://` with TLS is fine).
   - Connections to this computer itself (`localhost`) aren't bound. A proxy on this computer carries the downloads, and where it sends them is up to it.
   - On macOS a VPN that reconnects may get a new interface (`utun5` instead of `utun4`): pick it again.
@@ -109,26 +107,7 @@ More in [Connections and speed](connections-and-speed.md).
 
 User names and passwords for sites that ask for them. **New** adds a row: the site (with a path if the login is only for part of it), the user name and the password. **Edit** and **Remove** change or delete the selected row. DWNDO uses the login for every download from that site. A login typed in **Add URL** (**Use authorization**) takes priority for that one download.
 
-The passwords (these, the proxy's and the debrid accounts') are kept in the system's keychain: Windows Credential Manager, the keyring on Linux (Secret Service: GNOME Keyring, KeePassXC and others) or the macOS keychain; DWNDO's settings keep only a reference. A locked keyring is never unlocked for DWNDO: without one, they stay in DWNDO's settings, sealed for your Windows account on Windows. **Options → Accounts** says where they are. A [portable copy](portable.md) keeps them in its own folder.
-
-**Cookies for video sites** — for videos that play only when you're signed in (YouTube's "Sign in to confirm you're not a bot"):
-
-- **Off** (the default) — yt-dlp gets cookies only from the browser's extension, when you use the button over a video.
-- **From browser** — yt-dlp reads the chosen browser's cookies on this computer (Firefox, Chrome, Edge, Brave, Opera, Vivaldi, Chromium, Whale; Safari on macOS) for every video it looks up or downloads, pasted addresses included. When the extension passed the page's own cookies, those are used instead. **Profile (optional)**: a profile's name or folder (**...** chooses one); empty, the one used last. Chrome, Edge and Brave lock their cookies on Windows: Firefox works. See [Sites that want you signed in](video.md#sites-that-want-you-signed-in).
-
-## Accounts
-
-![Options on its Accounts page: debrid service accounts](images/help/options-accounts.webp)
-*Accounts: your debrid accounts.*
-
-Your debrid service accounts (Real-Debrid, AllDebrid, Premiumize; experimental): **Add...** signs in by code in the browser or with your API token or key; a link from a host the service supports is then downloaded through it. The list's order is the order accounts are asked. See [Debrid service accounts](debrid.md).
-
-## Sounds
-
-![Options on its Sounds page: a sound for each event](images/help/options-sounds.webp)
-*Sounds: a sound for each event.*
-
-Play a sound for **Download complete**, **Download failed**, **Queue processing started** and **Queue processing stopped/finished**. Tick an event, select it, click **Browse...** to choose a `.wav` file, and **Play** to hear it.
+The passwords (these and the proxy's) are kept in the system's keychain: Windows Credential Manager, the keyring on Linux (Secret Service: GNOME Keyring, KeePassXC and others) or the macOS keychain; DWNDO's settings keep only a reference. A locked keyring is never unlocked for DWNDO: without one, they stay in DWNDO's settings, sealed for your Windows account on Windows. A [portable copy](portable.md) keeps them in its own folder.
 
 ## Regional
 
@@ -140,42 +119,12 @@ How dates and times are written in the list of downloads and the Scheduler.
 - **As the system's region writes them** (the default) — Windows' region settings (Settings → Time & language → Region); on macOS and Linux, your language's usual way. In English the list keeps IDM's own date text.
 - **My own way** — choose the **date order** (day, month, year; month, day, year; or year, month, day), a **12- or 24-hour clock**, and the **first day of the week** in the Scheduler's calendar. **Example** shows the result.
 
-## Archives
-
-![Options on its Archives page: extracting archives when they are downloaded, and Link grabber's look-ups](images/help/options-archives.webp)
-*Archives: extract when downloaded, and where the files go.*
-
-Archives (zip, 7z, rar, tar, gz, xz), and [Link grabber](link-grabber.md).
-
-- **Extract archives when their download completes** (off by default) — every archive downloaded, as soon as it (or a split archive's last volume) is in. A Link grabber package has its own **Extract when done**.
-- **Then move the archives to the Recycle Bin** (off by default; the Trash on macOS and Linux) — after a successful extraction only. This is also the default of a new package's **Delete archives after extracting**.
-- **What an archive holds goes** — into a folder named after it when it holds several things (the default), always into such a folder, or straight into the archive's folder.
-- Whether **7-Zip** was found: 7z and RAR archives need it.
-- **Look links up when they arrive (name, size, online)** — Link grabber asks each server about its file (on by default).
-- **Hide web pages** — Link grabber's default for the same box (on).
-
-## Remote
-
-![Options: Remote](images/options-remote.webp)
-
-Control DWNDO from your phone or another computer on the local network: see
-[Control DWNDO from your phone](remote-control.md).
-
-- **Let phones and computers on the local network control DWNDO** (off by default).
-- **Listen on** — every local network address (the default), this computer only, or one address.
-- **Port** — 8463 by default.
-- **Status** — what it is doing, the address to open on the phone, and the certificate's
-  fingerprint.
-- **Paired devices** — **Pair a device...** shows a QR code and a code; **Remove** unpairs the
-  device selected, at once.
-
 ## Elsewhere
 
 A few settings live outside this window:
 
 - **Downloads → Speed Limiter → Settings...** — speed limits. See [Connections and speed](connections-and-speed.md#speed-limiter).
-- **Tasks → Torrent settings...** — sharing and file associations. See [Torrents](torrents.md#torrent-settings).
-- **View → Dark Mode support**, **Always dark**, **Theme**, **Draw with**, **Interface size** and **Language**. See [Getting started](getting-started.md#themes) and [Troubleshooting](troubleshooting.md).
+- **View → Dark Mode support**, **Always dark**, **Theme**, **Interface size** and **Language**. See [Getting started](getting-started.md#themes) and [Troubleshooting](troubleshooting.md).
 - **Help → Check for updates...** — **Check for updates at every start** is in that window.
 
 ## Next steps

@@ -66,12 +66,6 @@ Also check the extension's toolbar button: with **Take downloads from this brows
 
 DWNDO also takes the file types the browser would show or play itself (a PDF, an MP3), when they're listed in **Options → File types** and **Also take files the browser would open** is ticked in **Options → General → Keys...**. This needs a Chromium browser (Chrome, Edge, Brave, Opera, Vivaldi) version 128 or later, or Firefox. Sites in DWNDO's excluded sites keep opening them in the browser. Hold **Alt** while clicking a link to leave it to the browser: Firefox then opens it, while Chromium browsers download it themselves (Alt+click is their own "download link").
 
-## No Download video button on YouTube in Chrome, Edge or Brave {#store-youtube}
-
-In the inherited 0.5.x extension the button only appears when the page is fully supported. DWNDO 0.1.0 loads the extension from its own folder, so update DWNDO itself to get a newer extension; there is no store copy yet.
-
-You can always save a video without the button: in DWNDO, open **Tasks → Download video from a page** and paste the video's address.
-
 ## The extension can't read this site {#site-access}
 
 In Chrome, Edge and Brave you can limit an extension to some sites (right-click its toolbar button → **This can read and change site data**). On a site it may not read, the extension can't pass your sign-in on, so it leaves the download to the browser. Choose **On all sites** to let DWNDO take downloads everywhere.

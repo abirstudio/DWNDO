@@ -47,7 +47,6 @@ How DWNDO knows:
 - **A server on your computer or your local network** shows as such, with no flag.
 - **Through a proxy**, DWNDO only sees the proxy, so it says **through a proxy** (with the proxy's country when it knows it) instead of guessing the server's. A VPN that works at the system level can't be seen: the country is then the server's, but the time includes the VPN's detour.
 - **A content delivery network** (Cloudflare, Amazon CloudFront, Fastly, Akamai and others) serves a file from a server near you, not from the site owner's. The tooltip says so: the place is the network's server, not where the site is.
-- Torrents, videos and galleries have no single server of DWNDO's own (peers, or yt-dlp's and gallery-dl's), so their windows don't show one.
 
 **Properties** keeps what the last run saw, so a finished download still shows where it came from.
 
@@ -90,13 +89,12 @@ A download resumes where it stopped: after you stop it, after the connection dro
 ## Through your VPN only: the network adapter and its kill switch
 
 **Options → Proxy / Socks → Network adapter** holds every connection DWNDO opens to one network
-adapter, usually your VPN's: downloads, FTP, torrents, video pages and galleries, DWNDO's own
+adapter, usually your VPN's: downloads, FTP, DWNDO's own
 downloads and the update check. It works as a kill switch: when the adapter disconnects, or the
 VPN is switched off, nothing goes out through your normal connection. Running downloads stop with
 **… is not connected**, and start again by themselves when the adapter is back. The line under
 the list shows the adapter's address, or that it isn't connected. Details in
-[Options → Proxy / Socks](options.md#proxy--socks) and, for torrents, in
-[Torrents and your security](torrent-security.md).
+[Options → Proxy / Socks](options.md#proxy--socks).
 
 ## The DNS
 
@@ -118,11 +116,11 @@ The Speed Limiter keeps DWNDO from using all of your connection.
 
 **Always turn on Speed Limiter on DWNDO startup** turns it on each time DWNDO starts.
 
-A torrent counts as one file here: each torrent gets the limit of its own. A download with a limit of its own (see [For one download](#for-one-download)) keeps that one.
+A download with a limit of its own (see [For one download](#for-one-download)) keeps that one.
 
 ### For all downloads together
 
-In the same window, tick **Limit all downloads together to** and set the speed. This caps DWNDO as a whole, however many files are downloading, torrents included. When torrents and other downloads run at the same time, each side gets at least half of the speed, and more when the other side needs less: a torrent going slowly leaves the rest to the other downloads, and the other way round. It applies whenever it is ticked, whether the per-file limiter is on or off.
+In the same window, tick **Limit all downloads together to** and set the speed. This caps DWNDO as a whole, however many files are downloading. It applies whenever it is ticked, whether the per-file limiter is on or off.
 
 Tick **Only while I'm using the computer** to apply it only while you use the mouse or keyboard. After a minute without input, DWNDO goes back to full speed.
 
@@ -135,8 +133,6 @@ In the download's progress window, open the **Speed Limiter** tab:
 1. Tick **Use Speed Limiter**.
 2. Set **Maximum download speed** in KBytes/sec. The new limit applies at once.
 3. Tick **Remember Speed Limiter settings for this file on download stop/resume** to keep this limit for the file: it applies again when you resume it later, even after restarting DWNDO.
-
-For a torrent, the limit is that torrent's alone; the others keep theirs. A torrent can't be held under 16 KBytes/sec: a lower limit gives it 16.
 
 > Some servers drop the connection when the speed is very low. Avoid a tight limit for servers that can't resume (**Resume capability: No**).
 

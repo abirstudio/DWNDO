@@ -8,22 +8,17 @@ How DWNDO's pieces fit together.
 |---|---|---|
 | `crates/engine` | `mdm-engine` | Downloads one file over HTTP(S) or FTP(S): probe, segment planner, connection workers, resume state, per-host limits, speed limiter, checksums, proxy scripts |
 | `crates/app` | `mdm-app` | The desktop app (`dwndo.exe`, egui): list, categories, queues, scheduler, dialogs, tray, settings |
-| `crates/cli` | `mdm-cli` | Headless downloads with progress (`get`, `resume`), videos, torrents and the automation API's commands: a library the app's program runs (`dwndo --cli …`), and `dwndo-cli`, a small launcher that starts it with the same arguments, terminal and exit code |
-| `crates/mcp` | `mdm-mcp` | The MCP server (`dwndo-mcp`): AI assistants list, add and control the running app's downloads through the automation API |
-| `crates/remote` | `mdm-remote` | The remote control (#141): the HTTPS server a paired phone or computer on the local network uses (its page, pairing codes, device tokens, the self-signed certificate); every request becomes an automation API command the app answers |
+| `crates/cli` | `mdm-cli` | Headless downloads with progress (`get`, `resume`) and the automation API's commands: a library the app's program runs (`dwndo --cli …`), and `dwndo-cli`, a small launcher that starts it with the same arguments, terminal and exit code |
 | `crates/nmhost` | `mdm-nmhost` | The browser's native messaging host: takes captured downloads from the extension and hands them to the app |
 | `crates/ipc` | `mdm-ipc` | The single-instance channel (a token-protected local socket), the data folder, and the capture rules shared by the app and the host |
-| `crates/debrid` | `mdm-debrid` | Debrid accounts (#44): the services' official APIs (Real-Debrid, AllDebrid, Premiumize) turn a file host's link into a direct one the engine downloads |
-| `crates/extract` | `mdm-extract` | Archive extraction (#37): zip, tar, gz and xz in process; 7z and RAR through an installed 7-Zip, run as its own program |
 | `crates/geo` | `mdm-geo` | Where a download's server is (#140): an IP-to-country range table built from DB-IP's Lite data (`tools/geo/build.py`), looked up on this computer only, and the countries' flags |
-| `crates/tools` | `mdm-tools` | Video pages through yt-dlp and ffmpeg, image galleries through gallery-dl (run as separate programs); while a network adapter is chosen, their connections go through a proxy of DWNDO's on 127.0.0.1 that binds them to it (`relay.rs`) |
+| `crates/tools` | `mdm-tools` | Small system helpers the app and the CLI share (updates, servers, processes, OpenPGP, macOS calls) |
 | `crates/crash` | `mdm-crash` | Crash and freeze reports: the monitor process, out-of-process minidumps, symbolicated stacks, the report's text and the release logs ([crash-reports.md](crash-reports.md)) |
-| `crates/torrent` | `mdm-torrent` | BitTorrent and magnet links through librqbit |
 | `crates/labserver` | `mdm-labserver` | An HTTP Range server with a request log and fault injection, and an FTP/FTPS server with its own faults, for tests and benchmarks |
 | `extension/` | — | The Chromium (MV3) and Firefox extension |
-| `docs/` | — | The user guide and tutorials, this file and the automation schema; Help opens these Markdown pages on GitHub |
+| `docs/` | — | The user guide and tutorials, this file; Help opens these Markdown pages on GitHub |
 
-Dependencies point inward: `app`, `cli`, `mcp`, `nmhost` and `remote` use `engine` and `ipc`; the engine knows
+Dependencies point inward: `app`, `cli` and `nmhost` use `engine` and `ipc`; the engine knows
 nothing of the UI. The app sees the engine only through its events (progress, segment table
 snapshots, finished, failed).
 
@@ -86,14 +81,8 @@ light and a dark palette, metrics, control styles and an icon style (`palette.rs
   the system's accent and contrast (Windows' settings, the freedesktop portal on Linux, macOS's
   accent).
 - **Control styles.** `palette::Controls` names each control's shape (text boxes, check boxes,
-  buttons, progress bars, scroll bars, the focus mark, the title bar); the style themes (Metro,
-  Adwaita, Breeze, Luna, Aero, Aqua) pick theirs, and on Windows DWNDO then draws the title bar
-  itself (the `caption.*` roles).
-- **Theme files.** `themefile.rs` reads TOML or JSON from the data folder's `themes` (one file,
-  or `<id>/theme.toml` with icons beside it). A file names only what it changes; the rest comes
-  from the theme it `inherits` (a built-in's id or another file, the classic look by default),
-  down a chain in which a cycle is refused. Unknown keys are warnings, not errors. The built-in
-  style themes are such files too, carried in the program (`crates/app/assets/themes`).
+  buttons, progress bars, scroll bars, the focus mark, the title bar); each built-in theme picks
+  its own, and on Windows DWNDO then draws the title bar itself (the `caption.*` roles).
 - **Icon sets.** `themeicons.rs` draws a theme's icons (named by what they're for: `tb-add-url`,
   `cat-music`…, SVG or PNG at 16, 24, 32 and 48 px, `-symbolic` ones inked in the text colour)
   where the classic look draws its own; a need the set lacks keeps the classic icon.
@@ -109,7 +98,7 @@ icons (bundled) stand in until the system's icon is ready, and wherever the syst
 The windows are drawn with OpenGL (eframe's glow) or with the system's own graphics API through
 eframe's wgpu, with that one backend only: Direct3D 12 on Windows (the default there), Vulkan on
 Linux, Metal on macOS (choices there; OpenGL stays their default until real graphics cards have
-tried them, #206). View → Draw with picks one, from the next start. One code path does it on
+tried them, #206). One code path does it on
 every system (`crates/app/src/renderer.rs`): when the chosen one can't start, the other one is
 tried, so the windows always open. A watched start with the system's API leaves a marker until
 its first frame is drawn: a start that ends before it (a crash inside the driver), one whose
@@ -128,7 +117,7 @@ The download list and settings are saved atomically to the data folder (`downloa
 copy, or `DWNDO_DATA_DIR` (`mdm_ipc::data_dir`). The browser host reads the same file for the
 capture rules, so a change in Options applies to the next captured download.
 
-Sign-in secrets (debrid accounts, Sites Logins' and the proxy's passwords) live in the system's
+Sign-in secrets (Sites Logins' and the proxy's passwords) live in the system's
 keychain (`secrets.rs`, #44): Windows Credential Manager (`win32.rs`), the Secret Service on Linux
 or the macOS keychain (`unix.rs`). The settings keep a `keychain:<service>/<scope>/<key>`
 reference in their place, written only once the keychain has confirmed the secret; without a
@@ -155,25 +144,6 @@ key) and the Firefox add-on's (`FIREFOX_ID`). The Chrome Web Store and the Edge 
 IDs are placeholders in 0.1.0, never served or linked, until the extension is listed there. The
 host writes each browser's manifest with those IDs, and the app's browser window opens the
 installation instructions while no store listing exists.
-
-## Remote control
-
-```
-phone ──HTTPS (paired token)──► mdm-remote ──ipc::Sink──► app (answer, remote_add)
-```
-
-`--headless` (`headless.rs`, #157) runs the same `App` without eframe: a loop calls its
-`tick` (what `logic` runs at every frame) on a bare `egui::Context`, woken by the command
-channel, and never its `ui`; commands are added as the remote control adds them (no window).
-The Docker image, Compose file and Unraid template were removed from this repository; the
-headless mode described in [server.md](server.md) is inherited and not part of the tested 0.1.0
-release.
-
-The server runs on the app's Tokio runtime, one listener per local network address. Each request
-is checked (`Host`, `Origin`, token), turned into an `mdm_ipc::Command` marked `remote` (a field
-no request line can set) and handed to the app through the same channel as the command line's;
-the app answers it on its next frame, as it answers the automation API. Its page is built in
-(`crates/remote/web`) and its texts come from the app's catalogs (`remote.rs`).
 
 ## Translations
 

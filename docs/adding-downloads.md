@@ -12,12 +12,10 @@ There are several ways to give DWNDO something to download. Most of them end in 
 4. If the server needs a user name and password, tick **Use authorization** and type them.
 5. Click **OK**.
 
-DWNDO takes `http://`, `https://`, `ftp://`, `ftps://`, `ftpes://` and `magnet:` addresses. Anything else gets **Invalid address**.
+DWNDO takes `http://`, `https://`, `ftp://`, `ftps://` and `ftpes://` addresses. Anything else gets **Invalid address**.
 
 ![Enter new address to download, with the Address box, Use authorization and OK](images/help/add-url.webp)
 *The numbers are the steps above: 3 the address, 4 a login if the server needs one, 5 OK.*
-
-If the address is a video's page (YouTube, Vimeo, TikTok and others), the video window opens instead. See [Video downloads](video.md). A magnet link opens **Add torrent**; see [Torrents](torrents.md).
 
 ## FTP and FTPS
 
@@ -122,13 +120,6 @@ More about queues in [Queues and the Scheduler](queues-and-scheduler.md).
 
 With **Options → General → Offer to download links copied to the clipboard** ticked (it is, unless you turned it off), when you copy a link to a file type in **Options → File types** (ZIP, EXE, MP4, PDF and many more), **Download File Info** opens with it filled in, ready for **Start Download**. Links to other pages are left alone. With **Options → Downloads → Show start download dialog** off, the download starts at once instead. Only links copied while DWNDO runs are taken, never one that was already there.
 
-## Drag and drop
-
-1. Choose **Tasks → Show drop target**. A small box with the DWNDO icon appears and stays on top of other windows.
-2. Drag a link from your browser onto it. DWNDO adds it as if you had used **Add URL**.
-
-You can also drop magnet links and `.torrent` files on it. Drag the box to move it, and double-click it to bring the main window back. Right-click it for **Show DWNDO**, **Add new download** and **Hide drop target**.
-
 ## Batch download: many numbered files
 
 For files whose names differ only by a number or a letter, such as `photo001.jpg` to `photo150.jpg`:
@@ -144,23 +135,6 @@ The downloads go to a queue. As with Download Later, DWNDO asks which queue unle
 
 ![Batch download: an address with an asterisk, what replaces it, and the first, second and last file](images/help/batch.webp)
 *One asterisk in the address, then numbers or letters from–to.*
-
-## A list of links
-
-To add every link in a text file:
-
-1. Choose **Tasks → Import → From text file**.
-2. Pick the file. **Link grabber** lists every web address DWNDO found in it, in packages.
-3. Untick the addresses you don't want (**Check all** and **Uncheck all** help), then click **Add to queue**.
-
-![Link grabber listing the links of a page in packages, with their names, sizes and whether they are online](images/help/link-grabber.webp)
-*Link grabber: untick what you don't want, then Add to queue.*
-
-The downloads join the **Main download queue**, ready to start (**Start** starts it too). **Tasks → Import → From IDM export file** reads an `.ef2` file, with each download's referrer and cookies.
-
-**Tasks → Link grabber...** opens the same window empty: paste text with links in it (**Ctrl+V**). See [Link grabber and archives](link-grabber.md) for the packages, the archive password and extracting archives when they are downloaded.
-
-To save your own list, use **Tasks → Export → To text file** (one address per line) or **To IDM export file**.
 
 ## When the address is already in the list
 

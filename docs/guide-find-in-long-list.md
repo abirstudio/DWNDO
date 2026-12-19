@@ -29,7 +29,6 @@ In **Find file**, tick what to search:
 Each column title has a faint funnel. Click it to keep only some rows:
 
 - On **Status**, tick only **Error** to see the downloads that failed.
-- On **Source**, tick only **Torrent**.
 - On **Q**, tick **In a queue** or **Not in a queue**.
 - On **File Name**, **Description** and the other columns, type a word.
 

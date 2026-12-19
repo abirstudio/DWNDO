@@ -2,6 +2,32 @@
 
 All notable changes to DWNDO are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased] - v2 line
+
+The v2 rebuild narrows DWNDO to the download manager core and rebuilds the shell. This entry covers the removals done so far; the new shell comes after.
+
+### Changed
+
+- Options is down to eight pages; removed-feature settings are gone.
+- The browser extension keeps direct-file capture and the popup's connection state, pause and site exclusion; its video overlay and media list are removed.
+- `dwndo-cli` keeps the download commands; the torrent, video, gallery and install commands, `pair` and `--direct` are removed.
+
+### Removed
+
+- Torrent downloads (UI, engine crate, installer entries).
+- Debrid service accounts (Real-Debrid, AllDebrid, Premiumize), including their keychain entries on migration.
+- Phone remote control and the popup's pairing UI.
+- Video, gallery and helper-tool downloads (yt-dlp, gallery-dl, ffmpeg).
+- RSS feeds.
+- Archive extraction.
+- Theme files, Base16/pywal, the renderer picker, sounds and `.ef2` import/export. The built-in DWNDO, Classic, High contrast and Native themes stay.
+- The headless server and the MCP/automation API.
+- The extension's video overlay (`video.js`) and media list.
+
+### Migration
+
+- A v0.1 data folder opens: records of removed download kinds are skipped (their files on disk are kept), removed settings are ignored, and debrid credentials are deleted from the keychain (never site logins). See [docs/removed-in-v2.md](docs/removed-in-v2.md).
+
 ## [0.1.0] - 2026-12-13
 
 The first public Abir Studio release, derived from Mister Download Manager 0.5.2 (GPL-3.0-or-later).

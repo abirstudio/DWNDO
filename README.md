@@ -27,12 +27,12 @@
 - **A real queue**: start, pause, cancel and reorder downloads; schedule them and limit how many run at once.
 - **A live download list** with progress, speed, ETA, size and destination, plus search, filters and sorting.
 - **Browser integration** for Chrome, Edge and Brave: right-click a link to send it to DWNDO, or let DWNDO catch downloads automatically. The native messaging host is installed with the app.
-- **A premium dark interface** by default, with a violet accent, cyan highlights, rounded controls and roomier rows. The classic look and several other themes are still available in View → Theme.
+- **A premium dark interface** by default, with a violet accent, cyan highlights, rounded controls and roomier rows. The classic look, high contrast and the native look are still available in View → Theme.
 - **Windows integration**: notification-area icon, close or minimize to tray, start with Windows (optional), notifications, file and folder shortcuts.
 - **Installer and portable mode**: install for the current user without administrator rights, or unpack the portable ZIP and keep settings and history beside the program.
 - **Your data stays local**: the download list, settings and logs live in `%APPDATA%\dwndo` (or the portable `data` folder). No account, no ads, no telemetry.
 
-DWNDO also inherits the upstream engine's torrent, video-download, scheduler, remote-control, command-line and automation features. They remain part of the source; the Windows 0.1.0 release is tested around the download-manager core described above.
+DWNDO also keeps the upstream engine's scheduler and command-line download commands. The next release (v2) narrows DWNDO to the download manager core: torrents, video and gallery downloads, debrid accounts, phone remote control, RSS feeds, archive extraction, MCP/automation and custom theme files are removed, with your old downloads and settings migrated on first start. See [docs/removed-in-v2.md](docs/removed-in-v2.md). The Windows 0.1.0 release is tested around the download-manager core described above.
 
 ## Download
 

@@ -78,7 +78,6 @@ The extension's button shows whether the browser reaches DWNDO. A red **!** mean
 - **Take downloads from this browser**: untick it to pause, and every download stays with the browser until you tick it again.
 - **Never take downloads from** the current site: adds it to DWNDO's excluded sites.
 - **Open DWNDO** and **Options...**.
-- **Media on this page**: what the page has loaded that DWNDO can download (see below).
 
 ## A VPN or proxy extension
 
@@ -104,60 +103,13 @@ proxy.
 In both, the proxy's login is never read: a proxy that asks for the VPN extension's own login
 can't be shared, and the download says so rather than going without it.
 
-## Media on this page
-
-Some pages play a video without a link to it, and some players hide it from the download button
-too. The toolbar button lists what the page has loaded, so you can still save it:
-
-- **Streams**: HLS (`.m3u8`) and DASH (`.mpd`), the way most sites play long videos. Each stream
-  is listed once, however many qualities its player switched between, with its qualities (`1080p ·
-  720p`) and its length when the extension can read them. A stream whose address doesn't end in
-  `.m3u8` or `.mpd`, served as plain text, is found too: when you open the list (or press the
-  download button over its player) and the player plays a stream, the extension reads the first
-  few kilobytes of what that player fetched to recognise it. Nothing is read until you ask.
-- **Video and sound files** the page played (MP4, WebM, MP3 and the like), with their size and,
-  for a video, its picture size.
-
-Start the video first: the list fills as the page loads things, and it's emptied when the tab goes
-to another page. With **Prefix media file names with the page title** on, a file from the list is
-named after the page, then its own name (`The page - clip.mp4`). Click **Download** beside one: a stream opens DWNDO's **Download video from a page**
-window, which reads its qualities (yt-dlp does the work); a file goes to DWNDO's list like any other
-download. Your cookies for its server, the page as the referrer and your browser's User-Agent go
-with it, as they do for a link you click.
-
-Pieces of a stream (its segments) are never listed. A copy-protected stream (DRM: Widevine,
-PlayReady, FairPlay, as most paid streaming services use) is listed as **Protected**, with no
-**Download** button: no tool may break that protection, and DWNDO doesn't try.
-
-This needs nothing more from you: the extension already sees what the browser downloads in order
-to hand downloads over. What it notes stays in the browser's memory and is forgotten when the
-browser closes.
-
 ## Right-click: Download with DWNDO
 
-Right-click a link, a video, a sound or a picture and choose **Download with DWNDO**. DWNDO downloads it whatever its type: you asked for it, so the file types list and the excluded sites don't apply here (they only decide which downloads DWNDO takes over by itself). A video that plays as a stream goes to the **Download video** window with the stream its player loaded (HLS or DASH), as the [button over videos](#the-download-button-over-videos) sends it, with your cookies for the stream's server and the page as the referrer.
+Right-click a link, a video, a sound or a picture and choose **Download with DWNDO**. DWNDO downloads it whatever its type: you asked for it, so the file types list and the excluded sites don't apply here (they only decide which downloads DWNDO takes over by itself). A link that isn't a file itself (a player's stream, a page) isn't taken; the file behind it is downloaded from its own address.
 
-Select part of a page and right-click it for **Download selected links with DWNDO**, or right-click the page for **Download all links with DWNDO**: the links open in **[Link grabber](link-grabber.md)**, sorted into packages, where you tick the ones you want.
+Select part of a page and right-click it for **Download selected links with DWNDO**, or right-click the page for **Download all links with DWNDO**: the links are handed to DWNDO together, and you tick the ones you want.
 
 If DWNDO can't be reached when you choose one of these, the help page opens at the section that explains why.
-
-## The download button over videos
-
-![The Download video button over a YouTube video in Chrome](images/help/video-button.webp)
-*The button over a video. Drag it where you like; it stays there.*
-
-Point at a video on a web page and a small **Download video** button appears at its edge. Click it and DWNDO's **Download video from a page** window opens and looks up the qualities it can download. It takes the video you clicked: its own file when it plays one, or the stream the player loaded (HLS or DASH), else the page. When the button can't tell which one you mean, the toolbar button's [Media on this page](#media-on-this-page) lists them all. Embedded players work too, and your sign-in for the site, the page that embeds the player and your browser's User-Agent go with it, so videos for members, or that play only on the site that embeds them, can be downloaded. Sound players get the button too.
-
-It stays out of the way: it shows only while you point at a video (or the player has the keyboard's focus; **Tab** then moves to the button), fades when the pointer rests, and leaves out small videos and short muted loops (animated pictures, backgrounds). In fullscreen it follows the video when the player allows it. On a copy-protected video (DRM) it says that the video can't be saved.
-
-- **Move it**: drag it anywhere along the video's edge; it snaps to the nearest edge and stays there on that site.
-- **Its menu** (the arrow next to it): **Hide on this video**, **Never on** the site (DWNDO remembers the site), and **Button settings...**, which opens DWNDO's Options.
-- **Turn it off, or see the sites it stays off**: **Options → General → Customize DWNDO Download panels in browsers → Edit...**.
-
-![The Download panels settings: the button on or off, and the sites it never shows on](images/help/download-panels.webp)
-*Options → General → Edit...: turn the button off, or list sites it never shows on.*
-
-The button follows the rest of the integration: it doesn't show when **Use advanced browser integration** is off or the browser is unticked.
 
 ## Keys to force or prevent capture
 

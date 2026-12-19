@@ -47,14 +47,6 @@ When none of this helps, the browser keeps the download, so nothing is lost. The
 - **Daily** starts only on the ticked days. **Once at** starts only on that date.
 - A computer that is asleep doesn't run anything until it wakes, unless the queue has **Wake the computer to run this queue** ticked (on Windows it needs **Allow wake timers** in the power plan; the Scheduler says when it's off). See [Wake the computer to run a queue](queues-and-scheduler.md#wake-the-computer-to-run-a-queue).
 
-## A video won't download
-
-See [If a video won't download](video.md#if-a-video-wont-download).
-
-## A magnet link takes a long time
-
-A magnet link has to get the torrent's file list from other peers first. That can take a minute or two, and longer for torrents with few peers. If nobody answers in about three minutes, DWNDO gives up; try again later, or use the `.torrent` file if the site offers one.
-
 ## DWNDO uses a lot of memory
 
 Task Manager shows several figures, and they mean different things:
@@ -113,7 +105,7 @@ If your antivirus quarantined DWNDO, restore it and add an exception for its fol
 
 - Installed: `%APPDATA%\dwndo`. The list and settings are in `downloads.json`.
 - Portable: the `data` folder next to `dwndo.exe`.
-- Passwords (Sites Logins, the proxy, debrid accounts) are in the system's keychain, not in `downloads.json`; see [Options → Sites Logins](options.md#sites-logins).
+- Passwords (Sites Logins, the proxy) are in the system's keychain, not in `downloads.json`; see [Options → Sites Logins](options.md#sites-logins).
 
 To back up your list, quit DWNDO (**Tasks → Exit**) and copy `downloads.json`.
 

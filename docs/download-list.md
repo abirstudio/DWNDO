@@ -19,15 +19,13 @@ branches and the category or queue you were looking at.
 
 | Column | What it shows |
 |---|---|
-| **Source** | **Web** (a web server) or **Torrent**. |
+| **Source** | **Web** (a web server). |
 | **File Name** | The file's name, after its type's icon: your system's own (Windows Explorer's, macOS Finder's, your Linux desktop's icon theme), or DWNDO's where the system has none. |
 | **Q** | A queue icon when the download is in a queue. |
 | **Size** | The file's size, when the server told it. |
 | **Status** | How far it is, or **Complete**, **Error** and so on. |
 | **Time left** | While it downloads. |
 | **Transfer rate** | The current speed. |
-| **Peers** | A torrent's connected peers while it runs, seeders and leechers alike. |
-| **Share ratio** | A torrent: what it has sent to peers against what it took. |
 | **Last Try Date** | When it last ran. |
 | **Added** | When you added it. |
 | **Description** | Your note from **Download File Info** or **Properties**. |
@@ -62,28 +60,26 @@ The pane on the left has four branches:
 - **Finished** — complete downloads, by category.
 - **Queues** — each queue; select one to see only its downloads.
 
-Each download falls into a category by its file type: **General**, **Compressed**, **Documents**, **Music**, **Programs** or **Video**. Torrents have their own **Torrents** category. Each category has its own folder, by default inside your Downloads folder (`Downloads\Compressed`, `Downloads\Video` and so on; General uses `Downloads` itself).
+Each download falls into a category by its file type: **General**, **Compressed**, **Documents**, **Music**, **Programs** or **Video**. Each category has its own folder, by default inside your Downloads folder (`Downloads\Compressed`, `Downloads\Video` and so on; General uses `Downloads` itself).
 
 Right-click a category for:
 
 - **Browse** — open its folder in Explorer.
-- **Properties** — change its name, its file types and its folder. General and Torrents only change their folder. A renamed category keeps its folder; a built-in one keeps its name in your language until you rename it.
+- **Properties** — change its name, its file types and its folder. General only changes its folder. A renamed category keeps its folder; a built-in one keeps its name in your language until you rename it.
 - **Add category** — make your own, for example **Books** for `EPUB MOBI`. Give it a name, the file types (separated by spaces, `*` allowed) and a folder.
-- **Delete** — remove a category, your own or a built-in one (not General or Torrents). DWNDO asks what happens to its downloads: **Move its downloads to General**, or **Remove its downloads from the list** (a download that is running moves to General instead). Their files stay where they are either way. From then on, files of its types go to another category that has them, or to General.
+- **Delete** — remove a category, your own or a built-in one (not General). DWNDO asks what happens to its downloads: **Move its downloads to General**, or **Remove its downloads from the list** (a download that is running moves to General instead). Their files stay where they are either way. From then on, files of its types go to another category that has them, or to General.
 
 ![A category's properties: its name, file types and folder](images/help/category-properties.webp)
 *Right-click a category → Properties: its name, file types and folder.*
 
-To bring the built-in categories back as they came, with their names, file types and folders, use **Options → Save to → Restore the built-in categories**. Your own categories, General and Torrents stay as they are.
+To bring the built-in categories back as they came, with their names, file types and folders, use **Options → Save to → Restore the built-in categories**. Your own categories and General stay as they are.
 
 The top branches show how many downloads they hold. **View → Hide categories** gives the list
 the whole window.
 
 ## Dropping links and files
 
-Drag a link from a browser (or a page's text with links in it) onto the list to add it: one
-link opens **Download File Info**, several open **Link grabber** to choose which to add. Drop a
-`.torrent` file to add the torrent, or a list of addresses (`.txt`, `.ef2`) to import it. The
+Drag a link from a browser (or a page's text with links in it) onto the list to add it: one link opens **Download File Info**. Drop a list of addresses (`.txt`) to import it. The
 list is outlined while something you can drop is over it. On macOS and Linux, files can be
 dropped (links from a browser only on Windows).
 

@@ -30,7 +30,6 @@ The download stays in the list under **Finished**. To get rid of the entry later
 ## If something goes differently
 
 - **The address isn't filled in:** the clipboard didn't hold a web address. Paste it into **Address** yourself.
-- **The video window opens instead:** the address is a video's page. See [Download a video from a page](guide-video-from-page.md).
 - **DWNDO asks to create a folder:** the folder doesn't exist yet. Click **Yes**.
 - **The download stops with an error:** see [Resume a broken download](guide-resume-broken-download.md).
 

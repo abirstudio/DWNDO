@@ -18,7 +18,7 @@ By default, downloads go to the Downloads folder of the computer you're using. T
 1. Open **Downloads → Options** and the **Save to** tab.
 2. Under **Category**, choose **General**.
 3. In **Default download directory for "General" category**, click **Browse** and choose a folder on the stick, for example `E:\Downloads`.
-4. Choose the next category (**Compressed**, **Documents**, **Music**, **Programs**, **Video**, **Torrents**) and do the same, for example `E:\Downloads\Video`.
+4. Choose the next category (**Compressed**, **Documents**, **Music**, **Programs**, **Video**) and do the same, for example `E:\Downloads\Video`.
 5. Click **OK**.
 
 ![Options, Save to: a category's folder](images/help/usb-save-to.webp)
@@ -26,7 +26,7 @@ By default, downloads go to the Downloads folder of the computer you're using. T
 
 ## 3. Use it
 
-- Add downloads with **Add URL**, the clipboard (**Options → General → Offer to download links copied to the clipboard**) or the drop target (**Tasks → Show drop target**).
+- Add downloads with **Add URL** or the clipboard (**Options → General → Offer to download links copied to the clipboard**).
 - The browser extension can't send downloads to a portable copy, because that needs the installer.
 - Before you unplug the stick, quit DWNDO with **Tasks → Exit** so it saves everything. Closing the window only hides it in the tray.
 

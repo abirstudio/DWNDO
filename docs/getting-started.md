@@ -12,7 +12,7 @@ Every version is on the [Releases](https://github.com/abirstudio/DWNDO/releases)
 
 | File | What it is |
 |---|---|
-| `DWNDO-<version>-setup.exe` | The installer. Pick this one unless you have a reason not to. It can set up browser integration and open `.torrent` files and magnet links with DWNDO. |
+| `DWNDO-<version>-setup.exe` | The installer. Pick this one unless you have a reason not to. It can set up browser integration. |
 | `DWNDO-<version>-portable.zip` | A portable copy. The download list and settings stay in a `data` folder next to the program, and nothing is written to the registry. Browser integration needs the installer. See [Portable mode](portable.md). |
 
 The installer and programs are unsigned for 0.1.0, so Windows SmartScreen may warn on first
@@ -25,7 +25,6 @@ run. Check `SHA256SUMS.txt` against the files you downloaded.
 3. Choose whether to install for you only or for everyone on the computer. For you only needs no administrator rights and goes to `%LOCALAPPDATA%\Programs\DWNDO`. For everyone goes to `Program Files`.
 4. Pick what the setup should do:
    - **Set up browser integration (Chrome, Edge, Brave, Firefox)**
-   - **Open .torrent files and magnet links with DWNDO**
    - **Start DWNDO when Windows starts**
    - **Create a desktop shortcut** (off unless you tick it)
 5. Click **Install**, then **Finish** to start DWNDO.
@@ -58,15 +57,6 @@ You can change it at any time in **View → Language**. More in [Languages](lang
 ![The language list on first start: every language with its flag, its own name and its English name](images/help/first-language.webp)
 *Pick your language. View → Language changes it later.*
 
-## The video helpers
-
-Next, DWNDO offers its two free video helpers: **yt-dlp**, which finds the video on a page, and
-**ffmpeg**, which joins its picture and sound. Click **Yes, download them (recommended)** and they
-download in the background, about 100 MB, once. **Not now** leaves them for later: the video
-window offers them when you first need them. More in [Videos](video.md).
-
-![DWNDO offers yt-dlp and ffmpeg on its first start, with Yes, download them (recommended) and Not now](images/help/first-helpers.webp)
-*Yes downloads both helpers in the background, once.*
 
 ## The main window
 
@@ -76,12 +66,12 @@ window offers them when you first need them. More in [Videos](video.md).
 From top to bottom:
 
 - **Menu bar.**
-  - **Tasks** — add downloads, torrents, magnet links, batch downloads and videos from a page; **Torrent settings**; **Link grabber**; **RSS feeds**; show the drop target; import and export the list; exit.
+  - **Tasks** — add downloads, batch downloads; import and export the list; exit.
   - **File** — the selected download: **Stop Download**, **Remove**, **Download Now**, **Redownload**.
   - **Downloads** — **Pause All**, **Stop All**, **Delete All Completed**, **Find**, the **Scheduler**, queues, the **Speed Limiter** and **Options**.
-  - **View** — show or hide the categories, sort the list (**Arrange files**), **Dark Mode support**, **Always dark**, **Theme**, **Interface size** (every window larger, 100 % to 200 %; **Ctrl +**, **Ctrl −** and **Ctrl 0** too), **Draw with** (OpenGL, or Direct3D on Windows) and **Language**.
+  - **View** — show or hide the categories, sort the list (**Arrange files**), **Dark Mode support**, **Always dark**, **Theme**, **Interface size** (every window larger, 100 % to 200 %; **Ctrl +**, **Ctrl −** and **Ctrl 0** too) and **Language**.
   - **Help** — the user guide on GitHub, **Keyboard shortcuts**, **Report a problem**, **Check for updates**, **About**, **Tell a friend** and **Support DWNDO** (its creator's GitHub page: optional, nothing in DWNDO changes).
-- **Toolbar.** **Add URL**, **Add Torrent**, **Resume**, **Stop**, **Stop All**, **Delete**, **Delete Completed**, **Options**, **Scheduler**, **Start Queue**, **Stop Queue**. The small arrow next to **Add Torrent**, **Start Queue** and **Stop Queue** opens more choices.
+- **Toolbar.** **Add URL**, **Resume**, **Stop**, **Stop All**, **Delete**, **Delete Completed**, **Options**, **Scheduler**, **Start Queue**, **Stop Queue**. The small arrow next to **Start Queue** and **Stop Queue** opens more choices.
 - **Categories** (left). Choose what the list shows: **All Downloads**, **Unfinished**, **Finished** and **Queues**, each with its categories. Drag the gap between the pane and the list to make it wider.
 - **Download list** (right). One row per download. See [The download list](download-list.md).
 
@@ -101,24 +91,8 @@ DWNDO follows your system: when Windows is set to dark mode, so is DWNDO. To kee
 - **Native**: Windows' colours. Windows' accent colour (Settings → Personalization →
   Colors) and, when it is on, its contrast theme. It follows them when you change them.
 - **High contrast**: black and white, a bright accent, every edge drawn, text at 7:1 or more.
-- **Metro**: Windows 8's flat look: square corners, flat buttons and boxes, a coloured title bar
-  with the title centred, and one-colour icons (Microsoft's Fluent UI System Icons).
-- **Adwaita**: GNOME's look: round corners, flat grey buttons, a rounded focus ring, GNOME's
-  check boxes, a header bar with the title in bold and round buttons, and GNOME's Adwaita icons.
-- **Breeze**: KDE Plasma's look: rounded corners, buttons and boxes that take the accent's edge
-  under the pointer or when focused, KDE's check boxes and focus frame, KDE's title bar and
-  KDE's Breeze icons.
-- **Luna**: Windows XP's look: buttons shaded from white with an orange glow under the pointer,
-  green ticks, square text boxes, progress in green blocks, a deep blue title bar with the title
-  in bold, and colourful icons drawn for DWNDO in that manner.
-- **Aero**: Windows 7's look: glossy buttons that turn light blue under the pointer, quiet check
-  boxes, a glossy green progress bar, a glassy title bar with the title on a soft glow, and
-  glossy icons drawn for DWNDO in that manner.
-- **Aqua**: Mac OS X's look: gel buttons round at the ends (the default one blue), glossy check
-  boxes, a blue focus ring, a blue gel progress bar, a grey title bar with small round buttons,
-  and icons drawn for DWNDO in that manner.
 
-![View → Theme open: Classic, Native, High contrast, Metro, Adwaita, Breeze, Luna, Aero and Aqua, and Open themes folder](images/help/view-theme.webp)
+![View → Theme open: DWNDO, Classic, Native and High contrast](images/help/view-theme.webp)
 *View → Theme switches at once, keeping the layout.*
 
 <!-- pictures -->
@@ -127,17 +101,6 @@ DWNDO follows your system: when Windows is set to dark mode, so is DWNDO. To kee
   *Classic*
 - ![The main window's toolbar and categories in the High contrast theme](images/help/theme-high-contrast.webp)
   *High contrast*
-- ![The main window's toolbar and categories in the Adwaita theme](images/help/theme-adwaita.webp)
-  *Adwaita*
-- ![The main window's toolbar and categories in the Breeze theme](images/help/theme-breeze.webp)
-  *Breeze*
-
-Each has a light and a dark side: **Dark Mode support** and **Always dark** choose between
-them as before. Theme files you put in the themes folder (**View → Theme → Open themes folder**)
-are listed there too, and so are Base16 and pywal colour schemes (**View → Theme → Add a theme
-file…**; **pywal** follows `wal` as it runs): [Themes](themes.md) says where that folder is, what
-a theme file holds (`inherits`, colours, sizes, control shapes, icons), how a scheme's colours are
-used, and how to make and share one.
 
 ## The tray icon
 
