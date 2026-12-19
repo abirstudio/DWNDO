@@ -12,6 +12,7 @@ publish = false
 
 [workspace.dependencies]
 dwn-do-model = { path = "crates/dwn-do-model" }
+dwn-do-storage = { path = "crates/dwn-do-storage" }
 dwn-do-transport = { path = "crates/dwn-do-transport" }
 mdm-cli = { path = "crates/cli" }
 mdm-crash = { path = "crates/crash", default-features = false }

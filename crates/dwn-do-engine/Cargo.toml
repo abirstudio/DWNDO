@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 dwn-do-model.workspace = true
+dwn-do-storage.workspace = true
 dwn-do-transport.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

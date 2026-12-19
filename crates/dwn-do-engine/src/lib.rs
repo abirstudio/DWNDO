@@ -11,6 +11,7 @@ use std::time::Instant;
 
 use dwn_do_model::backend::{DownloadActions, DownloadList};
 use dwn_do_model::{Download, DownloadEvent, DownloadId, Segment, Speed, Status};
+use dwn_do_storage::ResumeState;
 use dwn_do_transport::Transport;
 use tokio::io::{AsyncSeekExt, AsyncWriteExt, SeekFrom};
 use tokio::sync::mpsc;
@@ -136,7 +137,7 @@ impl Engine {
             })
             .unwrap_or_else(|| "download.bin".into());
         let file = job.folder.join(&name);
-        let state = Download {
+        let mut state = Download {
             id,
             url: job.url.to_string(),
             name,
@@ -148,8 +149,19 @@ impl Engine {
             connections: job.connections.max(1),
             status: Status::Queued,
             segments: Vec::new(),
+            description: String::new(),
             error: None,
         };
+        // An unfinished download of this address at this path continues where it stopped,
+        // even after the app restarted.
+        if file.exists()
+            && let Some(saved) = ResumeState::load(&file)
+            && saved.url == state.url
+        {
+            state.size = Some(saved.size);
+            state.downloaded = saved.done();
+            state.segments = saved.segments;
+        }
         let shared = Arc::new(Shared {
             url: job.url,
             file,
@@ -283,6 +295,7 @@ async fn run(
     if shared.cancelled() {
         st.status = Status::Paused;
         drop(st);
+        save_resume(&shared);
         let _ = events.send(DownloadEvent::Paused { id });
         return;
     }
@@ -291,6 +304,8 @@ async fn run(
             st.status = Status::Complete;
             let size = st.size.unwrap_or(st.downloaded);
             drop(st);
+            // The file is whole: the resume state is done with.
+            ResumeState::remove(&shared.file);
             let seconds = shared
                 .started
                 .lock()
@@ -308,9 +323,26 @@ async fn run(
             st.status = Status::Error;
             st.error = Some(error.clone());
             drop(st);
+            save_resume(&shared);
             let _ = events.send(DownloadEvent::Failed { id, error });
         }
     }
+}
+
+/// Keep what is written, so a later start continues. A state that can't be saved costs a
+/// restart of that download, never its data: the file itself stays.
+fn save_resume(shared: &Shared) {
+    let (url, size, segments) = {
+        let st = shared.state.lock().unwrap();
+        let Some(size) = st.size else { return };
+        (st.url.clone(), size, st.segments.clone())
+    };
+    let state = ResumeState {
+        url,
+        size,
+        segments,
+    };
+    let _ = state.save(&shared.file);
 }
 
 /// One download's whole life: probe if needed, plan, run the workers, check the result.

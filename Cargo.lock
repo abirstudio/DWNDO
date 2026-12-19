@@ -1608,6 +1608,7 @@ name = "dwn-do-engine"
 version = "0.1.0"
 dependencies = [
  "dwn-do-model",
+ "dwn-do-storage",
  "dwn-do-transport",
  "mdm-labserver",
  "tempfile",
@@ -1622,6 +1623,18 @@ name = "dwn-do-model"
 version = "0.1.0"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "dwn-do-storage"
+version = "0.1.0"
+dependencies = [
+ "dwn-do-model",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "url",
 ]
 
 [[package]]

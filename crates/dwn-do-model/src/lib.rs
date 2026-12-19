@@ -108,6 +108,9 @@ pub struct Download {
     pub status: Status,
     /// The ranges being written; empty before the plan is known.
     pub segments: Vec<Segment>,
+    /// The user's note, or the old list's text for it.
+    #[serde(default)]
+    pub description: String,
     /// Why it failed, for `Status::Error`.
     pub error: Option<String>,
 }
@@ -171,6 +174,7 @@ impl Download {
                     speed: 0.0,
                 },
             ],
+            description: String::new(),
             error: None,
         }
     }
@@ -268,6 +272,7 @@ mod tests {
                     speed: 0.0,
                 },
             ],
+            description: String::new(),
             error: None,
         };
         assert_eq!(d.remaining(), Some(600));

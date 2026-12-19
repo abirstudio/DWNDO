@@ -19,7 +19,7 @@ fn filled(seed: u64, len: usize) -> Vec<u8> {
     buf
 }
 
-fn engine() -> (Engine, UnboundedReceiver<DownloadEvent>) {
+fn start_engine() -> (Engine, UnboundedReceiver<DownloadEvent>) {
     Engine::new(Transport::new().unwrap())
 }
 
@@ -44,7 +44,7 @@ async fn downloads_over_several_connections() {
     let lab = LabServer::start(Config::default()).await.unwrap();
     let url: Url = lab.url("/gen/2M/t.bin?seed=9").parse().unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let (engine, mut events) = engine();
+    let (engine, mut events) = start_engine();
     let id = engine.add(Job {
         url,
         folder: dir.path().to_owned(),
@@ -71,7 +71,7 @@ async fn pause_and_resume_continue_without_gaps() {
     let lab = LabServer::start(Config::default()).await.unwrap();
     let url: Url = lab.url("/gen/2M/p.bin?seed=5&rate=512K").parse().unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let (engine, mut events) = engine();
+    let (engine, mut events) = start_engine();
     let id = engine.add(Job {
         url,
         folder: dir.path().to_owned(),
@@ -114,7 +114,7 @@ async fn a_server_without_ranges_downloads_on_one_connection() {
     let lab = LabServer::start(Config::default()).await.unwrap();
     let url: Url = lab.url("/gen/1M/n.bin?seed=2&no_range=1").parse().unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let (engine, mut events) = engine();
+    let (engine, mut events) = start_engine();
     let id = engine.add(Job {
         url,
         folder: dir.path().to_owned(),
@@ -132,11 +132,53 @@ async fn a_server_without_ranges_downloads_on_one_connection() {
 }
 
 #[tokio::test]
+async fn a_restart_continues_from_the_saved_state() {
+    let lab = LabServer::start(Config::default()).await.unwrap();
+    let url: Url = lab.url("/gen/2M/r.bin?seed=4&rate=512K").parse().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let job = Job {
+        url,
+        folder: dir.path().to_owned(),
+        name: Some("r.bin".into()),
+        connections: 3,
+    };
+    let file = dir.path().join("r.bin");
+    let (engine, mut events) = start_engine();
+    let id = engine.add(job.clone());
+    next_until(
+        &mut events,
+        |e| matches!(e, DownloadEvent::Progress { downloaded, .. } if *downloaded > 0),
+    )
+    .await;
+    engine.pause(id);
+    next_until(&mut events, |e| matches!(e, DownloadEvent::Paused { .. })).await;
+    let partial = engine.download(id).unwrap().downloaded;
+    assert!(partial > 0 && partial < SIZE as u64, "{partial}");
+    // The app closes: the engine and its events go. A new start finds the state beside the file.
+    drop(engine);
+    drop(events);
+    assert!(dwn_do_storage::resume_path(&file).exists());
+    let (engine, mut events) = start_engine();
+    let id = engine.add(job);
+    next_until(
+        &mut events,
+        |e| matches!(e, DownloadEvent::Completed { id: eid, .. } if *eid == id),
+    )
+    .await;
+    assert_eq!(std::fs::read(&file).unwrap(), filled(4, SIZE));
+    assert_eq!(engine.download(id).unwrap().status, Status::Complete);
+    assert!(
+        !dwn_do_storage::resume_path(&file).exists(),
+        "a finished download leaves no resume state"
+    );
+}
+
+#[tokio::test]
 async fn a_missing_file_fails() {
     let lab = LabServer::start(Config::default()).await.unwrap();
     let url: Url = lab.url("/nothing/here.bin").parse().unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let (engine, mut events) = engine();
+    let (engine, mut events) = start_engine();
     let id = engine.add(Job {
         url,
         folder: dir.path().to_owned(),
