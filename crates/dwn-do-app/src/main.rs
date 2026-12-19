@@ -74,6 +74,23 @@ fn downloads_dir() -> PathBuf {
         .unwrap_or_else(data_dir)
 }
 
+/// One app per user: a second start would run the same list twice (two engines writing one
+/// file, ids repeating).
+struct InstanceLock(#[allow(dead_code)] std::fs::File);
+
+/// Take the app's lock, or none when another copy has it.
+fn take_instance_lock(dir: &std::path::Path) -> Option<InstanceLock> {
+    std::fs::create_dir_all(dir).ok()?;
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(dir.join("dwndo.lock"))
+        .ok()?;
+    file.try_lock().ok()?;
+    Some(InstanceLock(file))
+}
+
 fn main() -> eframe::Result {
     let _ = log::set_logger(&LOGGER);
     log::set_max_level(log::LevelFilter::Warn);
@@ -81,7 +98,12 @@ fn main() -> eframe::Result {
     // The engine's downloads run on this runtime for the app's whole life.
     let runtime = tokio::runtime::Runtime::new().expect("the async runtime starts");
     let _entered = runtime.enter();
-    let backend = RealBackend::open(data_dir().join("downloads.json"), downloads_dir());
+    let dir = data_dir();
+    let Some(_lock) = take_instance_lock(&dir) else {
+        eprintln!("dwndo: already running");
+        return Ok(());
+    };
+    let backend = RealBackend::open(dir.join("downloads.json"), downloads_dir());
     let size = std::env::var("DWNDO_SIZE")
         .ok()
         .and_then(|s| parse_size(&s))
@@ -188,5 +210,22 @@ fn wgpu_options() -> eframe::egui_wgpu::WgpuConfiguration {
     WgpuConfiguration {
         wgpu_setup: WgpuSetup::CreateNew(setup),
         ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_one_instance_holds_the_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = take_instance_lock(dir.path()).expect("the first takes it");
+        assert!(
+            take_instance_lock(dir.path()).is_none(),
+            "the second is refused"
+        );
+        drop(first);
+        assert!(take_instance_lock(dir.path()).is_some(), "free again");
     }
 }

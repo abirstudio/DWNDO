@@ -3,7 +3,8 @@
 //! The shell asks it through [`ShellBackend`] only; here the domain downloads are mapped onto
 //! the shell's view rows, and the list is saved beside the engine's own resume state.
 
-use std::path::PathBuf;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use dwn_do_engine::{Engine, Job};
@@ -53,7 +54,10 @@ impl RealBackend {
                     settings = Settings::from_legacy(blob);
                     let _ = settings.save(&settings_path);
                 }
-                for item in loaded.list.items {
+                let items = tidy(loaded.list.items, &default_folder);
+                // New rows continue after the saved ones: a restart never reuses ids.
+                engine.set_next_id(items.len() as u64 + 1);
+                for item in items {
                     match item.status {
                         SavedStatus::Complete | SavedStatus::Error => kept.push(item),
                         _ => {
@@ -72,7 +76,11 @@ impl RealBackend {
             Err(e) => eprintln!("dwndo: the saved list was not read ({e}); starting empty"),
         }
         engine.set_max_active(settings.max_active);
-        let folder = settings.download_dir.clone().unwrap_or(default_folder);
+        let folder = settings
+            .download_dir
+            .clone()
+            .map(|d| resolved(&d, &default_folder))
+            .unwrap_or(default_folder);
         Self {
             engine,
             events,
@@ -118,6 +126,36 @@ impl Drop for RealBackend {
             self.save();
         }
     }
+}
+
+/// The saved rows made safe to run again: one row per file (the one that got furthest), fresh
+/// ids in order, and folders made real (an old file could say `Downloads`, relative to nothing).
+fn tidy(items: Vec<Saved>, default_folder: &Path) -> Vec<Saved> {
+    let mut items = items;
+    // The furthest copy first, so it is the one kept.
+    items.sort_by_key(|d| std::cmp::Reverse(d.downloaded));
+    let mut seen = HashSet::new();
+    items.retain(|d| seen.insert((d.url.clone(), d.folder.clone())));
+    items.sort_by_key(|d| d.id);
+    for (n, d) in items.iter_mut().enumerate() {
+        d.id = DownloadId(n as u64 + 1);
+        d.folder = resolved(&d.folder, default_folder);
+    }
+    items
+}
+
+/// A folder as the app uses it: an empty one is `default_folder`, a relative one (old settings
+/// could have `Downloads`) is under the user's home.
+fn resolved(folder: &Path, default_folder: &Path) -> PathBuf {
+    if folder.as_os_str().is_empty() {
+        return default_folder.to_owned();
+    }
+    if folder.is_absolute() {
+        return folder.to_owned();
+    }
+    std::env::var_os("USERPROFILE")
+        .map(|home| PathBuf::from(home).join(folder))
+        .unwrap_or_else(|| folder.to_owned())
 }
 
 /// The shell's view of one download.
@@ -313,7 +351,9 @@ mod tests {
             "the finished one is kept and shown"
         );
         assert_eq!(backend.count(ViewStatus::Done), 1);
-        assert!(backend.remove(2));
+        // Rows are renumbered from 1 on load, so the old id is not the one to use.
+        let id = backend.rows()[0].id;
+        assert!(backend.remove(id));
         assert!(backend.rows().is_empty());
         backend.advance(0.1);
         backend.save();
@@ -391,7 +431,7 @@ mod tests {
         let lab = mdm_labserver::LabServer::start(mdm_labserver::Config::default())
             .await
             .unwrap();
-        let url = lab.url("/gen/256K/e.bin?seed=2&rate=64K");
+        let url = lab.url("/gen/256K/e.bin?seed=2&range_rate=8K");
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("downloads.json");
         let mut backend = RealBackend::open(path, dir.path().to_owned());
@@ -431,7 +471,7 @@ mod tests {
         let lab = mdm_labserver::LabServer::start(mdm_labserver::Config::default())
             .await
             .unwrap();
-        let url = lab.url("/gen/1M/m.bin?seed=8&rate=256K");
+        let url = lab.url("/gen/1M/m.bin?seed=8&range_rate=32K");
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("downloads.json");
         let mut backend = RealBackend::open(path, dir.path().to_owned());

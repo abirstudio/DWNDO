@@ -69,7 +69,10 @@ async fn downloads_over_several_connections() {
 #[tokio::test]
 async fn pause_and_resume_continue_without_gaps() {
     let lab = LabServer::start(Config::default()).await.unwrap();
-    let url: Url = lab.url("/gen/2M/p.bin?seed=5&rate=512K").parse().unwrap();
+    let url: Url = lab
+        .url("/gen/2M/p.bin?seed=5&range_rate=128K")
+        .parse()
+        .unwrap();
     let dir = tempfile::tempdir().unwrap();
     let (engine, mut events) = start_engine();
     let id = engine.add(Job {
@@ -134,7 +137,10 @@ async fn a_server_without_ranges_downloads_on_one_connection() {
 #[tokio::test]
 async fn a_restart_continues_from_the_saved_state() {
     let lab = LabServer::start(Config::default()).await.unwrap();
-    let url: Url = lab.url("/gen/2M/r.bin?seed=4&rate=512K").parse().unwrap();
+    let url: Url = lab
+        .url("/gen/2M/r.bin?seed=4&range_rate=128K")
+        .parse()
+        .unwrap();
     let dir = tempfile::tempdir().unwrap();
     let job = Job {
         url,
@@ -182,7 +188,7 @@ async fn only_the_allowed_number_run_at_once() {
     assert_eq!(engine.max_active(), 1);
     let job = |name: &str, seed: u64| Job {
         url: lab
-            .url(&format!("/gen/1M/{name}?seed={seed}&rate=256K"))
+            .url(&format!("/gen/1M/{name}?seed={seed}&range_rate=128K"))
             .parse()
             .unwrap(),
         folder: dir.path().to_owned(),
@@ -237,7 +243,7 @@ async fn a_waiting_download_paused_never_starts() {
     engine.set_max_active(1);
     let job = |name: &str, seed: u64| Job {
         url: lab
-            .url(&format!("/gen/1M/{name}?seed={seed}&rate=512K"))
+            .url(&format!("/gen/1M/{name}?seed={seed}&range_rate=128K"))
             .parse()
             .unwrap(),
         folder: dir.path().to_owned(),

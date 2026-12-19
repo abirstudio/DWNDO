@@ -166,7 +166,7 @@ impl Engine {
         (
             Engine {
                 inner,
-                next_id: AtomicU64::new(0),
+                next_id: AtomicU64::new(1),
             },
             incoming,
         )
@@ -183,9 +183,15 @@ impl Engine {
         self.inner.max_active.load(Ordering::SeqCst)
     }
 
+    /// Make the next added download take `id`: a restarted app continues the saved list's
+    /// numbering instead of reusing its ids.
+    pub fn set_next_id(&self, id: u64) {
+        self.next_id.store(id, Ordering::Relaxed);
+    }
+
     /// Add a download and start it at once.
     pub fn add(&self, job: Job) -> DownloadId {
-        let id = DownloadId(self.next_id.fetch_add(1, Ordering::Relaxed) + 1);
+        let id = DownloadId(self.next_id.fetch_add(1, Ordering::Relaxed));
         let name = job
             .name
             .clone()
@@ -193,7 +199,7 @@ impl Engine {
                 job.url
                     .path_segments()
                     .and_then(|mut s| s.rfind(|p| !p.is_empty()))
-                    .map(str::to_owned)
+                    .map(decoded)
             })
             .unwrap_or_else(|| "download.bin".into());
         let file = job.folder.join(&name);
@@ -523,6 +529,13 @@ async fn drive(
     Ok(())
 }
 
+/// A path part as a file name: percent escapes decoded (`Mutiny%20(2026)` → `Mutiny (2026)`).
+fn decoded(part: &str) -> String {
+    percent_encoding::percent_decode_str(part)
+        .decode_utf8_lossy()
+        .into_owned()
+}
+
 /// Byte ranges for `n` connections: contiguous, covering `0..size`, ends included.
 fn plan(size: u64, n: usize) -> Vec<(u64, u64)> {
     if size == 0 {
@@ -544,6 +557,8 @@ async fn worker(
     events: mpsc::UnboundedSender<DownloadEvent>,
     index: usize,
 ) -> Result<(), EngineError> {
+    // This run's token: a later resume replaces the shared one, and this run must stay stopped.
+    let cancel = shared.cancel.lock().unwrap().clone();
     let (end, mut offset, segmented) = {
         let st = shared.state.lock().unwrap();
         let s = &st.segments[index];
@@ -556,7 +571,10 @@ async fn worker(
     if !segmented {
         // One connection: the whole file from where it stopped. A server that ignores
         // Range answers 200 with the file from its start: skip what is already written.
-        let response = transport.get(&shared.url, Some((offset, end))).await?;
+        let response = tokio::select! {
+            _ = cancel.cancelled() => return Ok(()),
+            r = transport.get(&shared.url, Some((offset, end))) => r?,
+        };
         let mut skip = 0;
         if response.status().as_u16() == 206 {
             file.seek(SeekFrom::Start(offset)).await?;
@@ -565,14 +583,13 @@ async fn worker(
             file.seek(SeekFrom::Start(0)).await?;
         }
         let mut response = response;
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(|e| EngineError::Transport(e.into()))?
-        {
-            if shared.cancelled() {
-                return Ok(());
-            }
+        loop {
+            // A pause stops at once, even while a slow chunk is on its way.
+            let chunk = tokio::select! {
+                _ = cancel.cancelled() => return Ok(()),
+                c = response.chunk() => c.map_err(|e| EngineError::Transport(e.into()))?,
+            };
+            let Some(chunk) = chunk else { break };
             let mut data: &[u8] = &chunk;
             if skip > 0 {
                 let n = skip.min(data.len() as u64) as usize;
@@ -588,23 +605,24 @@ async fn worker(
         return Ok(());
     }
     while offset <= end {
-        if shared.cancelled() {
+        if cancel.is_cancelled() {
             return Ok(());
         }
         let last = (offset + CHUNK - 1).min(end);
-        let mut response = transport.get(&shared.url, Some((offset, last))).await?;
+        let mut response = tokio::select! {
+            _ = cancel.cancelled() => return Ok(()),
+            r = transport.get(&shared.url, Some((offset, last))) => r?,
+        };
         if response.status().as_u16() != 206 {
             return Err(EngineError::RangeIgnored);
         }
         file.seek(SeekFrom::Start(offset)).await?;
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(|e| EngineError::Transport(e.into()))?
-        {
-            if shared.cancelled() {
-                return Ok(());
-            }
+        loop {
+            let chunk = tokio::select! {
+                _ = cancel.cancelled() => return Ok(()),
+                c = response.chunk() => c.map_err(|e| EngineError::Transport(e.into()))?,
+            };
+            let Some(chunk) = chunk else { break };
             file.write_all(&chunk).await?;
             offset += chunk.len() as u64;
             shared.note(index, chunk.len() as u64, &events);

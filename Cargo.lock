@@ -1631,6 +1631,7 @@ dependencies = [
  "dwn-do-storage",
  "dwn-do-transport",
  "mdm-labserver",
+ "percent-encoding",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
