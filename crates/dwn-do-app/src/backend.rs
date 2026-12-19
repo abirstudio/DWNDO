@@ -32,8 +32,6 @@ pub struct RealBackend {
     folder: PathBuf,
     /// The settings in force.
     settings: Settings,
-    /// Where they are saved.
-    settings_path: PathBuf,
     last_save: Instant,
     dirty: bool,
 }
@@ -83,13 +81,13 @@ impl RealBackend {
             path,
             folder,
             settings,
-            settings_path,
             last_save: Instant::now(),
             dirty: false,
         }
     }
 
     /// The settings in force.
+    #[allow(dead_code)] // The Settings view reads this next.
     pub fn settings(&self) -> &Settings {
         &self.settings
     }
