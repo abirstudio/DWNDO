@@ -576,16 +576,220 @@ pub fn toggle(
     resp.clicked()
 }
 
+/// The Queues view: what runs, what waits, and how many may run at once.
+pub fn queues_view(app: &mut App, ui: &mut Ui, content_rect: Rect) {
+    let p = app.palette;
+    let reduced = app.reduced_motion;
+    let rows = app.backend.rows();
+    let running: Vec<_> = rows
+        .iter()
+        .filter(|d| d.status == Status::Downloading)
+        .cloned()
+        .collect();
+    let waiting: Vec<_> = rows
+        .iter()
+        .filter(|d| d.status == Status::Queued)
+        .cloned()
+        .collect();
+    let paused = rows.iter().filter(|d| d.status == Status::Paused).count();
+    let mut prefs = app.backend.preferences();
+    let mut changed = false;
+    let painter = ui.painter().clone();
+    let x = content_rect.left() + 22.0;
+    let y = content_rect.top() + 14.0;
+    paint::tracked(
+        &painter,
+        pos2(x, y),
+        Align2::LEFT_TOP,
+        "Queues",
+        fonts::font(26.0, Weight::SemiBold),
+        p.text,
+        -0.52,
+    );
+    paint::text(
+        &painter,
+        pos2(x, y + 40.0),
+        Align2::LEFT_TOP,
+        "Main download queue",
+        fonts::font(13.0, Weight::SemiBold),
+        p.text,
+    );
+    paint::text(
+        &painter,
+        pos2(x, y + 60.0),
+        Align2::LEFT_TOP,
+        &format!(
+            "{} running · {} waiting · {} paused",
+            running.len(),
+            waiting.len(),
+            paused
+        ),
+        fonts::font(10.5, Weight::Regular),
+        p.text_muted,
+    );
+
+    // The limit, changed in place.
+    let row = y + 96.0;
+    paint::text(
+        &painter,
+        pos2(x, row),
+        Align2::LEFT_CENTER,
+        "Downloads at once",
+        fonts::font(11.5, Weight::Regular),
+        p.text,
+    );
+    let minus = Rect::from_min_size(pos2(x + 190.0, row - 13.0), vec2(26.0, 26.0));
+    let plus = Rect::from_min_size(pos2(x + 254.0, row - 13.0), vec2(26.0, 26.0));
+    paint::text(
+        &painter,
+        pos2(x + 235.0, row),
+        Align2::CENTER_CENTER,
+        &prefs.max_active.to_string(),
+        fonts::font(12.0, Weight::SemiBold),
+        p.text,
+    );
+    if paint::pill(
+        ui,
+        Id::unique("queue-minus"),
+        minus,
+        "-",
+        paint::PillKind::Secondary,
+        &p,
+        reduced,
+    )
+    .clicked()
+        && prefs.max_active > 1
+    {
+        prefs.max_active -= 1;
+        changed = true;
+    }
+    if paint::pill(
+        ui,
+        Id::unique("queue-plus"),
+        plus,
+        "+",
+        paint::PillKind::Secondary,
+        &p,
+        reduced,
+    )
+    .clicked()
+        && prefs.max_active < 16
+    {
+        prefs.max_active += 1;
+        changed = true;
+    }
+
+    // What runs and what waits, in order.
+    let mut ly = y + 140.0;
+    let mut section = |painter: &Painter, ly: &mut f32, title: &str, list: &[model::Download]| {
+        paint::micro(painter, pos2(x, *ly), Align2::LEFT_TOP, title, &p);
+        *ly += 20.0;
+        if list.is_empty() {
+            paint::text(
+                painter,
+                pos2(x, *ly),
+                Align2::LEFT_TOP,
+                "Nothing",
+                fonts::font(10.5, Weight::Regular),
+                p.text_muted,
+            );
+            *ly += 24.0;
+        }
+        for d in list {
+            paint::text(
+                painter,
+                pos2(x, *ly),
+                Align2::LEFT_TOP,
+                &format!(
+                    "{} · {} · {}%",
+                    d.name,
+                    model::fmt_speed(d.cur_speed),
+                    (d.fraction() * 100.0).round() as i64
+                ),
+                fonts::font(10.5, Weight::Regular),
+                p.text,
+            );
+            *ly += 22.0;
+        }
+        *ly += 8.0;
+    };
+    section(&painter, &mut ly, "RUNNING", &running);
+    section(&painter, &mut ly, "WAITING", &waiting);
+
+    if changed {
+        app.backend.set_preferences(prefs);
+    }
+}
+
+/// The History view: the downloads that finished, newest first.
+pub fn history_view(app: &mut App, ui: &mut Ui, content_rect: Rect) {
+    let p = app.palette;
+    let rows = app.backend.rows();
+    let mut done: Vec<_> = rows
+        .into_iter()
+        .filter(|d| d.status == Status::Done)
+        .collect();
+    done.reverse();
+    let painter = ui.painter().clone();
+    let x = content_rect.left() + 22.0;
+    let y = content_rect.top() + 14.0;
+    paint::tracked(
+        &painter,
+        pos2(x, y),
+        Align2::LEFT_TOP,
+        "History",
+        fonts::font(26.0, Weight::SemiBold),
+        p.text,
+        -0.52,
+    );
+    paint::text(
+        &painter,
+        pos2(x, y + 40.0),
+        Align2::LEFT_TOP,
+        &format!("{} completed", done.len()),
+        fonts::font(10.5, Weight::Regular),
+        p.text_muted,
+    );
+    let mut ly = y + 72.0;
+    if done.is_empty() {
+        paint::text(
+            &painter,
+            pos2(x, ly),
+            Align2::LEFT_TOP,
+            "Nothing finished yet.",
+            fonts::font(10.5, Weight::Regular),
+            p.text_muted,
+        );
+    }
+    for d in &done {
+        paint::text(
+            &painter,
+            pos2(x, ly),
+            Align2::LEFT_TOP,
+            &d.name,
+            fonts::font(11.5, Weight::Regular),
+            p.text,
+        );
+        paint::text(
+            &painter,
+            pos2(x + 380.0, ly),
+            Align2::LEFT_TOP,
+            &format!("{} · {}", d.host, model::fmt_bytes(d.size)),
+            fonts::font(10.5, Weight::Regular),
+            p.text_muted,
+        );
+        ly += 22.0;
+    }
+}
+
 /// Empty in-shell views for the sidebar entries the spike does not build.
 pub fn placeholder_view(app: &mut App, ui: &mut Ui, content_rect: Rect) {
     let p = app.palette;
     let reduced = app.reduced_motion;
     let painter = ui.painter().clone();
     let title = match app.nav {
-        Nav::Queues => "Queues",
         Nav::Scheduled => "Scheduled",
-        Nav::History => "History",
-        Nav::Settings | Nav::Downloads => return,
+        _ => return,
     };
     let x = content_rect.left() + 22.0;
     let y = content_rect.top() + 14.0;

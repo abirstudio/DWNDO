@@ -1,6 +1,9 @@
 //! DWNDO: the desktop app. The shell (`dwn-do-ui`) over the real engine and storage
 //! (`backend.rs`). Windows only, Direct3D 12 only.
 
+// A window, not a console: no black panel opens beside the app.
+#![windows_subsystem = "windows"]
+
 mod backend;
 
 use std::path::PathBuf;

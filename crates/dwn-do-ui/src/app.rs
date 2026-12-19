@@ -773,6 +773,8 @@ impl App {
                 downloads::show(self, ui, content_rect);
                 drawer::show(self, ui, content_rect);
             }
+            Nav::Queues => chrome::queues_view(self, ui, content_rect),
+            Nav::History => chrome::history_view(self, ui, content_rect),
             Nav::Settings => chrome::settings_view(self, ui, content_rect),
             _ => chrome::placeholder_view(self, ui, content_rect),
         }

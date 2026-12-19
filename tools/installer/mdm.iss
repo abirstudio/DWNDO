@@ -13,7 +13,6 @@
 #endif
 #define AppName "DWNDO"
 #define AppExe "dwndo.exe"
-#define HostExe "dwndo-nmhost.exe"
 #define Root "..\.."
 #define Bin Root + "\target\release"
 
@@ -39,7 +38,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 WizardStyle=modern
 SetupIconFile={#Root}\crates\app\assets\icons\app\dwndo.ico
-UninstallDisplayIcon={app}\{#AppExe}
+UninstallDisplayIcon={app}\dwndo.ico
 UninstallDisplayName={#AppName}
 OutputDir={#Root}\target\dist
 OutputBaseFilename=DWNDO-{#AppVersion}-setup
@@ -75,24 +74,18 @@ lang_en.Launch=Start {#AppName}
 lang_en.KeepData=Also delete your download list and settings?%n%nYour downloaded files are not touched either way.
 
 [Tasks]
-Name: "browser"; Description: "{cm:TaskBrowser}"
 Name: "startup"; Description: "{cm:TaskStartup}"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:TaskGroupOther}"; Flags: unchecked
 
 [Files]
 Source: "{#Bin}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion {#SignFlag}
-Source: "{#Bin}\{#HostExe}"; DestDir: "{app}"; Flags: ignoreversion {#SignFlag}
-Source: "{#Bin}\dwndo-cli.exe"; DestDir: "{app}"; Flags: ignoreversion {#SignFlag}
-; The extension, for "Load unpacked" (Chromium) and about:debugging (Firefox) until it is in
-; the stores.
-Source: "{#Root}\target\extension\chromium\*"; DestDir: "{app}\extension\chromium"; Flags: ignoreversion recursesubdirs
-Source: "{#Root}\target\extension\dwndo-firefox.xpi"; DestDir: "{app}\extension"; Flags: ignoreversion
+Source: "{#Root}\crates\app\assets\icons\app\dwndo.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Root}\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "{#Root}\ATTRIBUTION.md"; DestDir: "{app}"; DestName: "ATTRIBUTION.txt"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; IconFilename: "{app}\dwndo.ico"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; IconFilename: "{app}\dwndo.ico"; Tasks: desktopicon
 
 [Registry]
 ; The language chosen in the wizard ({language}: "lang_" + a languages.tsv code with "_" for "-",
@@ -104,19 +97,10 @@ Root: HKCU; Subkey: "Software\DWNDO"; ValueType: string; ValueName: "InstallLang
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "DWNDO"; ValueData: """{app}\{#AppExe}"" /startup"; Flags: uninsdeletevalue; Tasks: startup
 
 [Run]
-Filename: "{app}\{#HostExe}"; Parameters: "--register"; Flags: runhidden; Tasks: browser; Check: not IsAdminInstallMode
-Filename: "{app}\{#HostExe}"; Parameters: "--register --all-users"; Flags: runhidden; Tasks: browser; Check: IsAdminInstallMode
 Filename: "{app}\{#AppExe}"; Description: "{cm:Launch}"; Flags: nowait postinstall skipifsilent
 ; Update now in DWNDO runs this setup silently with /relaunch=1: DWNDO starts again once installed,
 ; as the user (not as the administrator an all-users update asked for).
 Filename: "{app}\{#AppExe}"; Parameters: "/updated"; Flags: nowait runasoriginaluser; Check: Relaunch
-
-[UninstallRun]
-Filename: "{app}\{#HostExe}"; Parameters: "--unregister"; Flags: runhidden; RunOnceId: "UnregisterUser"; Check: not IsAdminInstallMode
-Filename: "{app}\{#HostExe}"; Parameters: "--unregister --all-users"; Flags: runhidden; RunOnceId: "UnregisterAll"; Check: IsAdminInstallMode
-
-[UninstallDelete]
-Type: files; Name: "{app}\com.abirstudio.dwndo.host*.json"
 
 [InstallDelete]
 ; v0.1 shipped an MCP server and an extension with the video overlay: Inno installs over the

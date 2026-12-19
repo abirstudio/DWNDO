@@ -25,14 +25,12 @@ if (-not $NoBuild) {
   $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE ".cargo" }
   $env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$cargoHome=cargo" + [char]0x1f + "--remap-path-prefix=$root=mdm"
   try {
-    & cargo build --release -p mdm-app -p mdm-nmhost -p mdm-cli
+    & cargo build --release -p dwn-do-app
     if ($LASTEXITCODE) { throw "cargo build failed" }
   } finally {
     Remove-Item Env:CARGO_ENCODED_RUSTFLAGS
   }
 }
-& (Join-Path $root "tools\extension\pack.ps1") | Out-Null
-
 # The installer's languages (tools/installer/languages.py writes them; committed, so no key needed).
 if (-not (Test-Path (Join-Path $PSScriptRoot "languages.iss"))) { throw "run python tools/installer/languages.py first" }
 
@@ -54,12 +52,10 @@ function New-Zip([string]$name, [bool]$portable) {
   $stage = Join-Path $dist "stage\$name"
   if (Test-Path $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
   New-Item -ItemType Directory -Force $stage | Out-Null
-  foreach ($exe in "dwndo.exe", "dwndo-nmhost.exe", "dwndo-cli.exe") {
+  foreach ($exe in "dwndo.exe") {
     Copy-Item (Join-Path $bin $exe) $stage
   }
-  New-Item -ItemType Directory -Force (Join-Path $stage "extension") | Out-Null
-  Copy-Item (Join-Path $root "target\extension\chromium") (Join-Path $stage "extension\chromium") -Recurse
-  Copy-Item (Join-Path $root "target\extension\dwndo-firefox.xpi") (Join-Path $stage "extension")
+  Copy-Item (Join-Path $root "crates\app\assets\icons\app\dwndo.ico") $stage
   Copy-Item (Join-Path $root "LICENSE") (Join-Path $stage "LICENSE.txt")
   Copy-Item (Join-Path $root "ATTRIBUTION.md") (Join-Path $stage "ATTRIBUTION.txt")
   if ($portable) {
