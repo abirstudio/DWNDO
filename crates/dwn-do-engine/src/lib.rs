@@ -378,7 +378,7 @@ async fn run(inner: Arc<Inner>, shared: Arc<Shared>) {
     if shared.cancelled() {
         st.status = Status::Paused;
         drop(st);
-        save_resume(&shared);
+        save_resume(&shared, Status::Paused);
         let _ = inner.events.send(DownloadEvent::Paused { id });
         return;
     }
@@ -406,17 +406,22 @@ async fn run(inner: Arc<Inner>, shared: Arc<Shared>) {
             st.status = Status::Error;
             st.error = Some(error.clone());
             drop(st);
-            save_resume(&shared);
+            save_resume(&shared, Status::Error);
             let _ = inner.events.send(DownloadEvent::Failed { id, error });
         }
     }
 }
 
-/// Keep what is written, so a later start continues. A state that can't be saved costs a
-/// restart of that download, never its data: the file itself stays.
-fn save_resume(shared: &Shared) {
+/// Keep what is written, so a later start continues - only while the download is still in
+/// `only_if`: a run that ended after another one took over must not write over the newer state.
+/// A state that can't be saved costs a restart of that download, never its data: the file
+/// itself stays.
+fn save_resume(shared: &Shared, only_if: Status) {
     let (url, size, segments) = {
         let st = shared.state.lock().unwrap();
+        if st.status != only_if {
+            return;
+        }
         let Some(size) = st.size else { return };
         (st.url.clone(), size, st.segments.clone())
     };

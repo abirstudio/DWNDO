@@ -204,8 +204,11 @@ impl ShellBackend for RealBackend {
     fn toggle_pause(&mut self, id: u32) {
         self.dirty = true;
         match self.get(id).map(|d| d.status) {
-            Some(ViewStatus::Downloading) => self.engine.pause(DownloadId(id as u64)),
-            // Paused, queued or failed: continue (a failed one retries from its saved state).
+            // Running or still waiting for a slot: stop it (a waiting one leaves the line).
+            Some(ViewStatus::Downloading | ViewStatus::Queued) => {
+                self.engine.pause(DownloadId(id as u64))
+            }
+            // Paused or failed: continue (a failed one retries from its saved state).
             Some(_) => self.engine.resume(DownloadId(id as u64)),
             None => {}
         }
@@ -381,6 +384,102 @@ mod tests {
         }
         assert!(into.join("z.bin").exists(), "saved in the settings' folder");
         assert!(!dir.path().join("z.bin").exists());
+    }
+
+    #[tokio::test]
+    async fn pausing_at_once_then_resuming_still_completes() {
+        let lab = mdm_labserver::LabServer::start(mdm_labserver::Config::default())
+            .await
+            .unwrap();
+        let url = lab.url("/gen/256K/e.bin?seed=2&rate=64K");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("downloads.json");
+        let mut backend = RealBackend::open(path, dir.path().to_owned());
+        backend.add(&url).unwrap();
+        // Pause at once, before anything is written.
+        backend.toggle_pause(1);
+        for _ in 0..200 {
+            backend.advance(0.05);
+            if backend.rows()[0].status == ViewStatus::Paused {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(backend.rows()[0].status, ViewStatus::Paused);
+        // Resume: it must run to the end.
+        backend.toggle_pause(1);
+        for _ in 0..600 {
+            backend.advance(0.05);
+            if backend.rows()[0].status == ViewStatus::Done {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(
+            backend.rows()[0].status,
+            ViewStatus::Done,
+            "resume after an immediate pause completes"
+        );
+        let file = std::fs::read(dir.path().join("e.bin")).unwrap();
+        let mut want = vec![0u8; 256 * 1024];
+        mdm_labserver::content::fill(2, 0, &mut want);
+        assert_eq!(file, want);
+    }
+
+    #[tokio::test]
+    async fn pause_then_resume_completes_in_the_app_too() {
+        let lab = mdm_labserver::LabServer::start(mdm_labserver::Config::default())
+            .await
+            .unwrap();
+        let url = lab.url("/gen/1M/m.bin?seed=8&rate=256K");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("downloads.json");
+        let mut backend = RealBackend::open(path, dir.path().to_owned());
+        backend.add(&url).unwrap();
+        for _ in 0..200 {
+            backend.advance(0.05);
+            if backend
+                .rows()
+                .first()
+                .is_some_and(|d| d.segments.iter().any(|s| s.done > 0.0))
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(backend.rows()[0].status, ViewStatus::Downloading);
+        backend.toggle_pause(1);
+        for _ in 0..200 {
+            backend.advance(0.05);
+            if backend.rows()[0].status == ViewStatus::Paused {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(backend.rows()[0].status, ViewStatus::Paused);
+        let partial = backend.rows()[0]
+            .segments
+            .iter()
+            .map(|s| s.done)
+            .sum::<f64>();
+        assert!(partial > 0.0);
+        backend.toggle_pause(1);
+        for _ in 0..400 {
+            backend.advance(0.05);
+            if backend.rows()[0].status == ViewStatus::Done {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(
+            backend.rows()[0].status,
+            ViewStatus::Done,
+            "resume runs it to the end"
+        );
+        let file = std::fs::read(dir.path().join("m.bin")).unwrap();
+        let mut want = vec![0u8; 1024 * 1024];
+        mdm_labserver::content::fill(8, 0, &mut want);
+        assert_eq!(file, want);
     }
 
     #[tokio::test]
