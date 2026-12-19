@@ -150,7 +150,11 @@ pub fn pill(
     match kind {
         PillKind::Primary => {
             painter.rect_filled(r, radius, p.control);
-            let wash = if p.is_dark() { Color32::BLACK } else { Color32::WHITE };
+            let wash = if p.is_dark() {
+                Color32::BLACK
+            } else {
+                Color32::WHITE
+            };
             if hov > 0.001 {
                 painter.rect_filled(r, radius, with_alpha(wash, 0.10 * hov));
             }
@@ -171,12 +175,7 @@ pub fn pill(
             if hov > 0.001 {
                 painter.rect_filled(r, radius, with_alpha(p.surface_hover, hov));
             }
-            painter.rect_stroke(
-                r,
-                radius,
-                Stroke::new(1.0, p.border),
-                StrokeKind::Inside,
-            );
+            painter.rect_stroke(r, radius, Stroke::new(1.0, p.border), StrokeKind::Inside);
             text(
                 painter,
                 r.center(),
@@ -257,9 +256,8 @@ pub fn icon(painter: &Painter, icon: Icon, rect: Rect, color: Color32, width: f3
             );
         }
         Icon::Queues => {
-            for (i, y) in [-0.55f32, 0.0, 0.55].iter().enumerate() {
-                let dot_x = if i == 1 { -0.55 } else { -0.55 };
-                painter.circle_filled(v(dot_x, *y), width * 0.85, color);
+            for y in [-0.55f32, 0.0, 0.55].iter() {
+                painter.circle_filled(v(-0.55, *y), width * 0.85, color);
                 painter.line_segment([v(-0.22, *y), v(0.8, *y)], st);
             }
         }
@@ -308,8 +306,14 @@ pub fn icon(painter: &Painter, icon: Icon, rect: Rect, color: Color32, width: f3
             ));
         }
         Icon::Close => {
-            painter.line_segment([v(-0.42, -0.42), v(0.42, 0.42)], Stroke::new(width.max(1.0), color));
-            painter.line_segment([v(-0.42, 0.42), v(0.42, -0.42)], Stroke::new(width.max(1.0), color));
+            painter.line_segment(
+                [v(-0.42, -0.42), v(0.42, 0.42)],
+                Stroke::new(width.max(1.0), color),
+            );
+            painter.line_segment(
+                [v(-0.42, 0.42), v(0.42, -0.42)],
+                Stroke::new(width.max(1.0), color),
+            );
         }
         Icon::Minimize => {
             painter.line_segment([v(-0.45, 0.0), v(0.45, 0.0)], st);
@@ -349,7 +353,8 @@ pub fn icon(painter: &Painter, icon: Icon, rect: Rect, color: Color32, width: f3
                 points.push(c + Vec2::new(a.cos(), a.sin()) * (h * 0.78));
             }
             for i in 0..=24 {
-                let a = (std::f32::consts::TAU - 0.7) - i as f32 / 24.0 * (std::f32::consts::TAU - 1.4);
+                let a =
+                    (std::f32::consts::TAU - 0.7) - i as f32 / 24.0 * (std::f32::consts::TAU - 1.4);
                 points.push(c + Vec2::new(0.34, 0.0) * h + Vec2::new(a.cos(), a.sin()) * (h * 0.6));
             }
             painter.line(points, st);
@@ -381,6 +386,9 @@ mod tests {
         let id = id.with("normal");
         assert_eq!(anim(&ctx, false, id, false, 0.12), 0.0);
         let normal = anim(&ctx, false, id, true, 0.12);
-        assert!(normal < 1.0, "a 120 ms transition should not finish in its first frame");
+        assert!(
+            normal < 1.0,
+            "a 120 ms transition should not finish in its first frame"
+        );
     }
 }

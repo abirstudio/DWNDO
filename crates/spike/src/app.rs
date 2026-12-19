@@ -11,8 +11,8 @@ use egui::{
 };
 
 use crate::chrome;
-use crate::drawer;
 use crate::downloads;
+use crate::drawer;
 use crate::model::{Model, Status};
 use crate::theme::{self, Mode, Palette};
 use crate::win;
@@ -109,12 +109,12 @@ impl App {
         } else {
             Model::new()
         };
-        if env_flag("DWNDO_SPIKE_LONG") {
-            if let Some(first) = model.downloads.first_mut() {
-                first.name =
-                    "ubuntu-24.04.3-desktop-amd64-live-server-arm64-very-long-archive-name-2026.iso"
-                        .into();
-            }
+        if env_flag("DWNDO_SPIKE_LONG")
+            && let Some(first) = model.downloads.first_mut()
+        {
+            first.name =
+                "ubuntu-24.04.3-desktop-amd64-live-server-arm64-very-long-archive-name-2026.iso"
+                    .into();
         }
         let selected = if env_flag("DWNDO_SPIKE_NO_SELECT") {
             None
@@ -302,13 +302,12 @@ impl App {
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::R)) {
             self.reset();
         }
-        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Delete)) {
-            if let Some(id) = self.selected {
-                if self.model.remove(id) {
-                    self.selected = None;
-                    self.notify("Download removed · press R to reset the demo");
-                }
-            }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Delete))
+            && let Some(id) = self.selected
+            && self.model.remove(id)
+        {
+            self.selected = None;
+            self.notify("Download removed · press R to reset the demo");
         }
     }
 
@@ -326,10 +325,13 @@ impl App {
                 "first_frame_ms={:.1} glass={} mode={}\n",
                 self.started.elapsed().as_secs_f64() * 1000.0,
                 u8::from(self.glass),
-                if self.palette.is_dark() { "dark" } else { "light" },
+                if self.palette.is_dark() {
+                    "dark"
+                } else {
+                    "light"
+                },
             ));
-        } else if self.stats_last.elapsed() >= STATS_EVERY
-            && self.frames != self.stats_last_frames
+        } else if self.stats_last.elapsed() >= STATS_EVERY && self.frames != self.stats_last_frames
         {
             self.stats_last = Instant::now();
             self.stats_last_frames = self.frames;
@@ -340,16 +342,14 @@ impl App {
                 u8::from(active)
             ));
         }
-        if let Some(line) = line {
-            if let Some(stats) = &self.stats {
-                if let Ok(mut file) = OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(&stats.path)
-                {
-                    let _ = file.write_all(line.as_bytes());
-                }
-            }
+        if let Some(line) = line
+            && let Some(stats) = &self.stats
+            && let Ok(mut file) = OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&stats.path)
+        {
+            let _ = file.write_all(line.as_bytes());
         }
     }
 }
@@ -530,10 +530,7 @@ fn resize_handles(ui: &mut Ui, screen: Rect, maximized: bool) {
     ));
     hits.push((
         "resize-se",
-        Rect::from_min_max(
-            pos2(screen.right() - c, screen.bottom() - c),
-            screen.max,
-        ),
+        Rect::from_min_max(pos2(screen.right() - c, screen.bottom() - c), screen.max),
         CursorIcon::ResizeSouthEast,
         ResizeDirection::SouthEast,
     ));

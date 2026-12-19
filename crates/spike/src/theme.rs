@@ -102,7 +102,12 @@ impl Palette {
     /// Title bar and sidebar fill: translucent over Mica, solid without it.
     pub fn glass_fill(&self, glass: bool) -> Color32 {
         if glass {
-            Color32::from_rgba_unmultiplied(self.sidebar.r(), self.sidebar.g(), self.sidebar.b(), 200)
+            Color32::from_rgba_unmultiplied(
+                self.sidebar.r(),
+                self.sidebar.g(),
+                self.sidebar.b(),
+                200,
+            )
         } else {
             self.sidebar
         }

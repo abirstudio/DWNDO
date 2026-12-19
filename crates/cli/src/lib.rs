@@ -56,8 +56,8 @@ enum Cmd {
         /// "cloudflare-https", "quad9-tls", "google-plain", "adguard-https", "nextdns-tls"; DNS
         /// servers' addresses, "9.9.9.9,149.112.112.112"; or a DNS-over-HTTPS address,
         /// "https://dns.example/dns-query". No falling back to the system's DNS.
-        #[arg(long, default_value = "system", value_parser = parse_dns)]
-        dns: mdm_engine::DnsChoice,
+        #[arg(long, default_value = "system", value_parser = parse_dns_boxed)]
+        dns: Box<mdm_engine::DnsChoice>,
         /// The network adapter every connection goes through (#35): its name ("Ethernet",
         /// "wg0") or one of its addresses. When it isn't there or has no address, nothing is
         /// sent and the download fails.
@@ -240,7 +240,7 @@ async fn run(cmd: Cmd, json: bool) -> anyhow::Result<()> {
             let headers = parse_headers(&headers)?;
             let opts = Options {
                 checksum,
-                dns,
+                dns: *dns,
                 // Worked out once, as the app does each second (a missing adapter: Down).
                 route: adapter.map_or(mdm_engine::Route::Any, |a| {
                     mdm_engine::net::route_for(&a, &mdm_engine::net::adapters())
@@ -280,7 +280,11 @@ fn opts(connections: u32) -> Options {
     }
 }
 
-/// `--dns`: see [`Cmd::Get`].
+/// `--dns`: see [`Cmd::Get`]. Boxed like the field, so clap's default value has the field's type.
+fn parse_dns_boxed(s: &str) -> Result<Box<mdm_engine::DnsChoice>, String> {
+    parse_dns(s).map(Box::new)
+}
+
 fn parse_dns(s: &str) -> Result<mdm_engine::DnsChoice, String> {
     use mdm_engine::DnsChoice;
     use mdm_engine::dns::{Dns, Mode, Preset, parse_servers};
@@ -472,7 +476,11 @@ mod tests {
             let err = Cli::try_parse_from(["dwndo", cmd])
                 .err()
                 .unwrap_or_else(|| panic!("{cmd} parsed"));
-            assert_eq!(err.kind(), clap::error::ErrorKind::InvalidSubcommand, "{cmd}");
+            assert_eq!(
+                err.kind(),
+                clap::error::ErrorKind::InvalidSubcommand,
+                "{cmd}"
+            );
             assert_eq!(err.exit_code(), 2, "{cmd}");
         }
     }

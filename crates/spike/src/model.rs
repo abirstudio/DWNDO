@@ -98,7 +98,10 @@ impl Download {
     }
 
     pub fn active_segments(&self) -> usize {
-        self.segments.iter().filter(|s| s.active && !s.complete()).count()
+        self.segments
+            .iter()
+            .filter(|s| s.active && !s.complete())
+            .count()
     }
 
     pub fn eta(&self) -> Option<f64> {
@@ -202,8 +205,9 @@ impl Model {
                 id: 2,
                 name: "blender-4.5.2-windows-x64.zip".into(),
                 host: "download.blender.org".into(),
-                url: "https://download.blender.org/release/Blender4.5/blender-4.5.2-windows-x64.zip"
-                    .into(),
+                url:
+                    "https://download.blender.org/release/Blender4.5/blender-4.5.2-windows-x64.zip"
+                        .into(),
                 size: blender_size,
                 nominal_speed: 12.1 * MB,
                 cur_speed: 12.1 * MB,
@@ -277,7 +281,9 @@ impl Model {
     }
 
     pub fn any_active(&self) -> bool {
-        self.downloads.iter().any(|d| d.status == Status::Downloading)
+        self.downloads
+            .iter()
+            .any(|d| d.status == Status::Downloading)
     }
 
     pub fn total_speed(&self) -> f64 {
@@ -309,12 +315,12 @@ impl Model {
     }
 
     pub fn start(&mut self, id: u32) {
-        if let Some(d) = self.get_mut(id) {
-            if d.status == Status::Queued || d.status == Status::Paused {
-                d.status = Status::Downloading;
-                d.cur_speed = d.nominal_speed;
-                wake_if_idle(d);
-            }
+        if let Some(d) = self.get_mut(id)
+            && (d.status == Status::Queued || d.status == Status::Paused)
+        {
+            d.status = Status::Downloading;
+            d.cur_speed = d.nominal_speed;
+            wake_if_idle(d);
         }
     }
 
@@ -335,7 +341,10 @@ impl Model {
             }
             d.elapsed += dt;
             // Small deterministic speed wobble around the nominal rate.
-            d.jitter_seed = d.jitter_seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            d.jitter_seed = d
+                .jitter_seed
+                .wrapping_mul(1_664_525)
+                .wrapping_add(1_013_904_223);
             let r = ((d.jitter_seed >> 8) & 0xFFFF) as f64 / 65535.0;
             d.cur_speed = d.nominal_speed * (0.94 + r * 0.12);
             wake_if_idle(d);
@@ -461,13 +470,21 @@ mod tests {
         assert_eq!(m.downloads.len(), 3);
 
         let u = m.get(1).unwrap();
-        assert!((u.fraction() * 100.0 - 64.0).abs() <= 1.0, "ubuntu at 64%: {}", u.fraction());
+        assert!(
+            (u.fraction() * 100.0 - 64.0).abs() <= 1.0,
+            "ubuntu at 64%: {}",
+            u.fraction()
+        );
         assert_eq!(u.connections, 8);
         assert_eq!(u.active_segments(), 5);
         assert_eq!(u.status, Status::Downloading);
 
         let b = m.get(2).unwrap();
-        assert!((b.fraction() * 100.0 - 81.0).abs() <= 1.0, "blender at 81%: {}", b.fraction());
+        assert!(
+            (b.fraction() * 100.0 - 81.0).abs() <= 1.0,
+            "blender at 81%: {}",
+            b.fraction()
+        );
         assert_eq!(b.connections, 6);
         assert_eq!(b.active_segments(), 4);
 
@@ -478,7 +495,11 @@ mod tests {
 
         assert_eq!(m.count(Status::Downloading), 2);
         assert_eq!(m.count(Status::Queued), 1);
-        assert!((m.total_speed() - 30.5 * MB).abs() < 1.0, "total 30.5 MB/s: {}", m.total_speed());
+        assert!(
+            (m.total_speed() - 30.5 * MB).abs() < 1.0,
+            "total 30.5 MB/s: {}",
+            m.total_speed()
+        );
         assert!(m.any_active());
     }
 
@@ -492,7 +513,10 @@ mod tests {
         assert!(after > before, "ubuntu grew: {before} -> {after}");
         // Within jitter: 0.94..1.06 of the nominal speed for one second.
         let delta = after - before;
-        assert!(delta >= 18.4 * MB * 0.94 - 1.0 && delta <= 18.4 * MB * 1.06 + 1.0, "delta {delta}");
+        assert!(
+            (18.4 * MB * 0.94 - 1.0..=18.4 * MB * 1.06 + 1.0).contains(&delta),
+            "delta {delta}"
+        );
         assert_eq!(m.get(3).unwrap().done(), queued_before);
         assert_eq!(m.get(3).unwrap().status, Status::Queued);
         assert!(m.get(2).unwrap().done() > 0.0);
@@ -509,7 +533,11 @@ mod tests {
         assert_eq!(m.total_speed(), 0.0);
         let frozen = m.get(1).unwrap().done();
         m.advance(1.0);
-        assert_eq!(m.get(1).unwrap().done(), frozen, "paused downloads do not move");
+        assert_eq!(
+            m.get(1).unwrap().done(),
+            frozen,
+            "paused downloads do not move"
+        );
 
         m.toggle_pause(1);
         assert_eq!(m.get(1).unwrap().status, Status::Downloading);

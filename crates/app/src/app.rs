@@ -1952,9 +1952,7 @@ impl App {
     /// too: a finished file, or the data so far.
     fn remove_download(&mut self, id: u64, files: bool) {
         if self.item(id).is_some_and(|i| i.live.is_none()) {
-            if files
-                && let Some(i) = self.items.iter().find(|i| i.id == id)
-            {
+            if files && let Some(i) = self.items.iter().find(|i| i.id == id) {
                 // The file itself: one that can't go (open in a player) is said, not skipped
                 // silently; the row still leaves the list.
                 if i.status == Status::Complete
@@ -5051,10 +5049,7 @@ impl App {
             self.shown_existing = None;
         }
         // Then the browser extension, once per start until a browser has it (extension.rs).
-        if self.lang_picker.is_none()
-            && self.settings.language_asked
-            && !self.extension_weighed
-        {
+        if self.lang_picker.is_none() && self.settings.language_asked && !self.extension_weighed {
             self.extension_weighed = true;
             if crate::extension::worth_asking(&self.settings) {
                 self.extension = Some(crate::extension::Extension::new());

@@ -227,7 +227,6 @@ pub fn plan(overridden: Option<&str>, failed_before: bool) -> Plan {
     }
 }
 
-
 /// The testing override: `/renderer <name>` (or `--renderer`) among the arguments, else
 /// `DWNDO_RENDERER`.
 pub fn overridden(args: &[String]) -> Option<String> {
@@ -1090,10 +1089,7 @@ mod tests {
         } else {
             assert_eq!(plan(None, true).because, Because::Default);
         }
-        assert_eq!(
-            Because::Default.words("Direct3D 12"),
-            "the default here"
-        );
+        assert_eq!(Because::Default.words("Direct3D 12"), "the default here");
         assert!(
             Because::FailedBefore
                 .words("Direct3D 12")

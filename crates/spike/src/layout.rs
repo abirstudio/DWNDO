@@ -83,13 +83,22 @@ mod tests {
     #[test]
     fn columns_hide_in_order() {
         let all = list_columns(922.0);
-        assert!(all.size && all.speed && all.eta, "1100 px window keeps every column");
+        assert!(
+            all.size && all.speed && all.eta,
+            "1100 px window keeps every column"
+        );
         let no_eta = list_columns(782.0);
         assert!(!no_eta.eta && no_eta.speed && no_eta.size);
         let min_window = list_columns(722.0);
-        assert!(!min_window.eta && min_window.speed && min_window.size, "900 px window keeps speed and size");
+        assert!(
+            !min_window.eta && min_window.speed && min_window.size,
+            "900 px window keeps speed and size"
+        );
         let no_speed = list_columns(620.0);
-        assert!(!no_speed.speed && no_speed.size && !no_speed.eta, "size outlives speed");
+        assert!(
+            !no_speed.speed && no_speed.size && !no_speed.eta,
+            "size outlives speed"
+        );
         let tiny = list_columns(560.0);
         assert!(!tiny.size && !tiny.eta && !tiny.speed);
     }

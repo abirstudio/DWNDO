@@ -399,8 +399,6 @@ pub enum IconStyle {
     Mono,
 }
 
-
-
 /// How the shared painters draw each kind of control (#45): the classic look's are Windows 11's;
 /// the style themes pick their era's. Colours and sizes still come from the palette and metrics.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

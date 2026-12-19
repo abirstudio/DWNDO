@@ -3330,7 +3330,6 @@ pub fn trim_working_set() {
     }
 }
 
-
 /// Thread `tid`'s processor time so far, and this process's page faults so far (soft ones
 /// included: Windows counts no hard faults per process here): crash.rs's freeze notes.
 pub fn thread_usage(tid: u32) -> Option<crate::crash::Usage> {

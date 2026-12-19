@@ -172,9 +172,7 @@ impl Extension {
             "extension-banner",
             // i18n: the headline of the window that offers the browser extension
             crate::i18n::t("Catch downloads from your browser"),
-            crate::i18n::t(
-                "Add the free extension: files you download in your browser come here.",
-            ),
+            crate::i18n::t("Add the free extension: files you download in your browser come here."),
         );
         // Everything below it moves down with a taller banner.
         let o = o + egui::vec2(0.0, extra);

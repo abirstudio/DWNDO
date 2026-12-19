@@ -154,7 +154,10 @@ pub fn show(app: &mut App, ui: &mut Ui, content_rect: Rect) {
         paint::icon(
             &painter,
             Icon::Search,
-            Rect::from_center_size(pos2(field_rect.left() + 16.0, field_rect.center().y), Vec2::splat(13.0)),
+            Rect::from_center_size(
+                pos2(field_rect.left() + 16.0, field_rect.center().y),
+                Vec2::splat(13.0),
+            ),
             if focused { p.accent } else { p.text_muted },
             1.3,
         );
@@ -185,7 +188,13 @@ pub fn show(app: &mut App, ui: &mut Ui, content_rect: Rect) {
             Vec2::splat(18.0),
         );
         let xr = ui.interact(x_rect, Id::unique("search-close"), Sense::click());
-        let xh = anim(&ctx, reduced, Id::unique("search-close-h"), xr.hovered(), 0.12);
+        let xh = anim(
+            &ctx,
+            reduced,
+            Id::unique("search-close-h"),
+            xr.hovered(),
+            0.12,
+        );
         if xh > 0.001 {
             painter.circle_filled(x_rect.center(), 9.0, with_alpha(p.surface_hover, xh));
         }
@@ -203,7 +212,13 @@ pub fn show(app: &mut App, ui: &mut Ui, content_rect: Rect) {
         let id = Id::unique("search-open");
         let resp = ui.interact(btn_rect, id, Sense::click());
         let hov = anim(&ctx, reduced, id.with("hover"), resp.hovered(), 0.12);
-        let press = anim(&ctx, reduced, id.with("press"), resp.is_pointer_button_down_on(), 0.09);
+        let press = anim(
+            &ctx,
+            reduced,
+            id.with("press"),
+            resp.is_pointer_button_down_on(),
+            0.09,
+        );
         let r = btn_rect.shrink(press * 0.75);
         let center = r.center();
         let radius = r.width() / 2.0;
@@ -247,7 +262,13 @@ pub fn show(app: &mut App, ui: &mut Ui, content_rect: Rect) {
         let resp = ui.interact(r, id, Sense::click());
         let selected = app.filter == filter;
         let hov = anim(&ctx, reduced, id.with("hover"), resp.hovered(), 0.12);
-        let press = anim(&ctx, reduced, id.with("press"), resp.is_pointer_button_down_on(), 0.09);
+        let press = anim(
+            &ctx,
+            reduced,
+            id.with("press"),
+            resp.is_pointer_button_down_on(),
+            0.09,
+        );
         let rr = r.shrink(press * 0.75);
         let radius = CornerRadius::same(13);
         if selected {
@@ -315,14 +336,46 @@ pub fn show(app: &mut App, ui: &mut Ui, content_rect: Rect) {
         0.8,
     );
     if let Some(r) = header.size {
-        paint::tracked(&painter, pos2(r.right(), hcy), Align2::RIGHT_CENTER, "SIZE", micro_font.clone(), p.text_muted, 0.8);
+        paint::tracked(
+            &painter,
+            pos2(r.right(), hcy),
+            Align2::RIGHT_CENTER,
+            "SIZE",
+            micro_font.clone(),
+            p.text_muted,
+            0.8,
+        );
     }
-    paint::tracked(&painter, pos2(header.progress.right(), hcy), Align2::RIGHT_CENTER, "PROGRESS", micro_font.clone(), p.text_muted, 0.8);
+    paint::tracked(
+        &painter,
+        pos2(header.progress.right(), hcy),
+        Align2::RIGHT_CENTER,
+        "PROGRESS",
+        micro_font.clone(),
+        p.text_muted,
+        0.8,
+    );
     if let Some(r) = header.speed {
-        paint::tracked(&painter, pos2(r.right(), hcy), Align2::RIGHT_CENTER, "SPEED", micro_font.clone(), p.text_muted, 0.8);
+        paint::tracked(
+            &painter,
+            pos2(r.right(), hcy),
+            Align2::RIGHT_CENTER,
+            "SPEED",
+            micro_font.clone(),
+            p.text_muted,
+            0.8,
+        );
     }
     if let Some(r) = header.eta {
-        paint::tracked(&painter, pos2(r.right(), hcy), Align2::RIGHT_CENTER, "ETA", micro_font, p.text_muted, 0.8);
+        paint::tracked(
+            &painter,
+            pos2(r.right(), hcy),
+            Align2::RIGHT_CENTER,
+            "ETA",
+            micro_font,
+            p.text_muted,
+            0.8,
+        );
     }
     let hair_y = header_y + 20.5;
     painter.line_segment(
@@ -338,9 +391,17 @@ pub fn show(app: &mut App, ui: &mut Ui, content_rect: Rect) {
         let cx = inner.center().x;
         let y = rows_top + 74.0;
         let (title, hint, action) = if library_empty {
-            ("No downloads yet", "Add a URL to start downloading.", "Add URL")
+            (
+                "No downloads yet",
+                "Add a URL to start downloading.",
+                "Add URL",
+            )
         } else {
-            ("No downloads match", "Try another filter, or clear the search.", "Clear")
+            (
+                "No downloads match",
+                "Try another filter, or clear the search.",
+                "Clear",
+            )
         };
         paint::text(
             &painter,
@@ -364,7 +425,11 @@ pub fn show(app: &mut App, ui: &mut Ui, content_rect: Rect) {
             Id::unique("empty-action"),
             empty_rect,
             action,
-            if library_empty { PillKind::Primary } else { PillKind::Secondary },
+            if library_empty {
+                PillKind::Primary
+            } else {
+                PillKind::Secondary
+            },
             &p,
             reduced,
         );
@@ -382,7 +447,10 @@ pub fn show(app: &mut App, ui: &mut Ui, content_rect: Rect) {
             let Some(d) = app.model.get(id).cloned() else {
                 continue;
             };
-            let row_rect = Rect::from_min_size(pos2(inner.left(), rows_top + idx as f32 * 42.0), vec2(inner.width(), 42.0));
+            let row_rect = Rect::from_min_size(
+                pos2(inner.left(), rows_top + idx as f32 * 42.0),
+                vec2(inner.width(), 42.0),
+            );
             row(
                 app,
                 ui,
@@ -434,13 +502,20 @@ fn row(
     if selected {
         painter.rect_filled(row_rect, CornerRadius::same(6), p.accent_soft);
     } else if hov > 0.001 {
-        painter.rect_filled(row_rect, CornerRadius::same(6), with_alpha(p.surface_hover, hov));
+        painter.rect_filled(
+            row_rect,
+            CornerRadius::same(6),
+            with_alpha(p.surface_hover, hov),
+        );
     }
 
     let cols = col_rects(inner, col_cfg, row_rect.top(), row_rect.height());
 
     // Type chip.
-    let chip = Rect::from_min_size(pos2(row_rect.left() + 8.0, row_rect.top() + 9.0), Vec2::splat(24.0));
+    let chip = Rect::from_min_size(
+        pos2(row_rect.left() + 8.0, row_rect.top() + 9.0),
+        Vec2::splat(24.0),
+    );
     let (chip_bg, chip_fg) = p.kind_colors(d.kind);
     painter.rect_filled(chip, CornerRadius::same(6), chip_bg);
     paint::tracked(
@@ -466,8 +541,18 @@ fn row(
         name_w,
     );
     let meta = match d.status {
-        Status::Downloading => format!("{} · {}/{} conns", d.host, d.active_segments(), d.configured()),
-        Status::Paused => format!("{} · paused · {}/{} conns", d.host, d.active_segments(), d.configured()),
+        Status::Downloading => format!(
+            "{} · {}/{} conns",
+            d.host,
+            d.active_segments(),
+            d.configured()
+        ),
+        Status::Paused => format!(
+            "{} · paused · {}/{} conns",
+            d.host,
+            d.active_segments(),
+            d.configured()
+        ),
         Status::Queued => format!("{} · waiting for a slot · {} conns", d.host, d.configured()),
         Status::Done => format!("{} · completed", d.host),
     };
@@ -596,7 +681,13 @@ fn row(
             Status::Done => (Icon::Check, "Completed"),
         };
         let btn = ui.interact(btn_rect, btn_id, Sense::click());
-        let press = anim(ctx, reduced, btn_id.with("press"), btn.is_pointer_button_down_on(), 0.09);
+        let press = anim(
+            ctx,
+            reduced,
+            btn_id.with("press"),
+            btn.is_pointer_button_down_on(),
+            0.09,
+        );
         let r = radius - 0.8 * press;
         painter.circle_filled(center, r, with_alpha(p.control, hov));
         paint::icon(

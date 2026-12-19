@@ -82,7 +82,11 @@ fn status_line(d: &Download) -> String {
             d.active_segments(),
             d.configured()
         ),
-        Status::Paused => format!("Paused · {}/{} connections", d.active_segments(), d.configured()),
+        Status::Paused => format!(
+            "Paused · {}/{} connections",
+            d.active_segments(),
+            d.configured()
+        ),
         Status::Queued => "Queued · waiting to start".to_owned(),
         Status::Done => "Completed".to_owned(),
     }
@@ -110,7 +114,11 @@ fn fields(d: &Download) -> [(&'static str, String); 4] {
         ("SIZE", model::fmt_bytes(d.size)),
         (
             "DOWNLOADED",
-            format!("{} ({})", model::fmt_bytes(d.done()), model::fmt_percent(d.fraction())),
+            format!(
+                "{} ({})",
+                model::fmt_bytes(d.done()),
+                model::fmt_percent(d.fraction())
+            ),
         ),
         ("RATE", rate_text(d)),
         ("RESUME", "Supported".to_owned()),
@@ -131,8 +139,14 @@ fn segment_captions(d: &Download) -> (String, String) {
             format!("{} · paused", model::fmt_percent(d.fraction())),
             format!("started {}", model::fmt_elapsed(d.elapsed)),
         ),
-        Status::Queued => ("Waiting for a free slot".to_owned(), "Queue position 1".to_owned()),
-        Status::Done => ("Completed · 100%".to_owned(), "Saved to Downloads".to_owned()),
+        Status::Queued => (
+            "Waiting for a free slot".to_owned(),
+            "Queue position 1".to_owned(),
+        ),
+        Status::Done => (
+            "Completed · 100%".to_owned(),
+            "Saved to Downloads".to_owned(),
+        ),
     }
 }
 
@@ -210,7 +224,9 @@ fn draw_wide(
     let painter = ui.painter().clone();
     let x0 = left + 16.0;
     let right_edge = right - 16.0;
-    let col1_w = 286.0f32.min((right_edge - x0 - 200.0 - 36.0) * 0.45).max(220.0);
+    let col1_w = 286.0f32
+        .min((right_edge - x0 - 200.0 - 36.0) * 0.45)
+        .max(220.0);
     let col3_w = 292.0f32.min((right_edge - x0 - 36.0 - col1_w - 180.0).max(220.0));
     let gap = 18.0;
     let x3 = right_edge - col3_w;
@@ -287,12 +303,39 @@ fn draw_wide(
     actions_wide(app, ui, p, reduced, d, x1, top + 79.0, 28.0);
 
     // ---- Column 3: connections table ----
-    paint::micro(&painter, pos2(x3, top + 12.0), Align2::LEFT_TOP, "CONNECTIONS", p);
+    paint::micro(
+        &painter,
+        pos2(x3, top + 12.0),
+        Align2::LEFT_TOP,
+        "CONNECTIONS",
+        p,
+    );
     let hy = top + 31.0;
     let hfont = fonts::font(10.0, Weight::Medium);
-    paint::text(&painter, pos2(x3, hy), Align2::LEFT_CENTER, "#", hfont.clone(), p.text_muted);
-    paint::text(&painter, pos2(x3 + 24.0, hy), Align2::LEFT_CENTER, "RANGE", hfont.clone(), p.text_muted);
-    paint::text(&painter, pos2(x3 + col3_w - 16.0, hy), Align2::RIGHT_CENTER, "SPEED", hfont, p.text_muted);
+    paint::text(
+        &painter,
+        pos2(x3, hy),
+        Align2::LEFT_CENTER,
+        "#",
+        hfont.clone(),
+        p.text_muted,
+    );
+    paint::text(
+        &painter,
+        pos2(x3 + 24.0, hy),
+        Align2::LEFT_CENTER,
+        "RANGE",
+        hfont.clone(),
+        p.text_muted,
+    );
+    paint::text(
+        &painter,
+        pos2(x3 + col3_w - 16.0, hy),
+        Align2::RIGHT_CENTER,
+        "SPEED",
+        hfont,
+        p.text_muted,
+    );
 
     let order = ordered_segments(d);
     let mut ry = top + 46.5;
@@ -356,9 +399,18 @@ fn draw_wide(
             p.text_muted,
         );
     }
-    let va_rect = Rect::from_min_max(pos2(x3 + col3_w - 56.0, fy - 10.0), pos2(x3 + col3_w, fy + 10.0));
+    let va_rect = Rect::from_min_max(
+        pos2(x3 + col3_w - 56.0, fy - 10.0),
+        pos2(x3 + col3_w, fy + 10.0),
+    );
     let va = ui.interact(va_rect, Id::unique(("view-all", d.id)), Sense::click());
-    let vh = anim(ui.ctx(), reduced, Id::unique(("view-all-h", d.id)), va.hovered(), 0.12);
+    let vh = anim(
+        ui.ctx(),
+        reduced,
+        Id::unique(("view-all-h", d.id)),
+        va.hovered(),
+        0.12,
+    );
     paint::text(
         &painter,
         pos2(x3 + col3_w, fy),
@@ -454,7 +506,13 @@ fn draw_narrow(
     );
 
     // ---- Right: compact 2x4 connection grid ----
-    paint::micro(&painter, pos2(xr, top + 11.0), Align2::LEFT_TOP, "CONNECTIONS", p);
+    paint::micro(
+        &painter,
+        pos2(xr, top + 11.0),
+        Align2::LEFT_TOP,
+        "CONNECTIONS",
+        p,
+    );
     let order = ordered_segments(d);
     let cell_w = (col_r_w - 10.0) / 2.0;
     for (pos, &i) in order.iter().take(8).enumerate() {
@@ -522,12 +580,32 @@ fn actions_wide(
     match d.status {
         Status::Downloading => {
             let r = Rect::from_min_size(pos2(bx, y), vec2(76.0, h));
-            if paint::pill(ui, Id::unique(("act-primary", d.id)), r, "Pause", PillKind::Primary, p, reduced).clicked() {
+            if paint::pill(
+                ui,
+                Id::unique(("act-primary", d.id)),
+                r,
+                "Pause",
+                PillKind::Primary,
+                p,
+                reduced,
+            )
+            .clicked()
+            {
                 app.model.toggle_pause(d.id);
             }
             bx += 76.0 + gap;
             let r = Rect::from_min_size(pos2(bx, y), vec2(78.0, h));
-            if paint::pill(ui, Id::unique(("act-danger", d.id)), r, "Cancel", PillKind::Danger, p, reduced).clicked() {
+            if paint::pill(
+                ui,
+                Id::unique(("act-danger", d.id)),
+                r,
+                "Cancel",
+                PillKind::Danger,
+                p,
+                reduced,
+            )
+            .clicked()
+            {
                 app.model.remove(d.id);
                 app.selected = None;
                 app.drawer_last = None;
@@ -536,12 +614,32 @@ fn actions_wide(
         }
         Status::Paused => {
             let r = Rect::from_min_size(pos2(bx, y), vec2(80.0, h));
-            if paint::pill(ui, Id::unique(("act-primary", d.id)), r, "Resume", PillKind::Primary, p, reduced).clicked() {
+            if paint::pill(
+                ui,
+                Id::unique(("act-primary", d.id)),
+                r,
+                "Resume",
+                PillKind::Primary,
+                p,
+                reduced,
+            )
+            .clicked()
+            {
                 app.model.toggle_pause(d.id);
             }
             bx += 80.0 + gap;
             let r = Rect::from_min_size(pos2(bx, y), vec2(78.0, h));
-            if paint::pill(ui, Id::unique(("act-danger", d.id)), r, "Cancel", PillKind::Danger, p, reduced).clicked() {
+            if paint::pill(
+                ui,
+                Id::unique(("act-danger", d.id)),
+                r,
+                "Cancel",
+                PillKind::Danger,
+                p,
+                reduced,
+            )
+            .clicked()
+            {
                 app.model.remove(d.id);
                 app.selected = None;
                 app.drawer_last = None;
@@ -550,12 +648,32 @@ fn actions_wide(
         }
         Status::Queued => {
             let r = Rect::from_min_size(pos2(bx, y), vec2(88.0, h));
-            if paint::pill(ui, Id::unique(("act-primary", d.id)), r, "Start now", PillKind::Primary, p, reduced).clicked() {
+            if paint::pill(
+                ui,
+                Id::unique(("act-primary", d.id)),
+                r,
+                "Start now",
+                PillKind::Primary,
+                p,
+                reduced,
+            )
+            .clicked()
+            {
                 app.model.start(d.id);
             }
             bx += 88.0 + gap;
             let r = Rect::from_min_size(pos2(bx, y), vec2(80.0, h));
-            if paint::pill(ui, Id::unique(("act-danger", d.id)), r, "Remove", PillKind::Danger, p, reduced).clicked() {
+            if paint::pill(
+                ui,
+                Id::unique(("act-danger", d.id)),
+                r,
+                "Remove",
+                PillKind::Danger,
+                p,
+                reduced,
+            )
+            .clicked()
+            {
                 app.model.remove(d.id);
                 app.selected = None;
                 app.drawer_last = None;
@@ -564,12 +682,32 @@ fn actions_wide(
         }
         Status::Done => {
             let r = Rect::from_min_size(pos2(bx, y), vec2(88.0, h));
-            if paint::pill(ui, Id::unique(("act-open-file", d.id)), r, "Open file", PillKind::Primary, p, reduced).clicked() {
+            if paint::pill(
+                ui,
+                Id::unique(("act-open-file", d.id)),
+                r,
+                "Open file",
+                PillKind::Primary,
+                p,
+                reduced,
+            )
+            .clicked()
+            {
                 app.notify("Open file is not part of this shell prototype");
             }
             bx += 88.0 + gap;
             let r = Rect::from_min_size(pos2(bx, y), vec2(100.0, h));
-            if paint::pill(ui, Id::unique(("act-open-folder", d.id)), r, "Open folder", PillKind::Secondary, p, reduced).clicked() {
+            if paint::pill(
+                ui,
+                Id::unique(("act-open-folder", d.id)),
+                r,
+                "Open folder",
+                PillKind::Secondary,
+                p,
+                reduced,
+            )
+            .clicked()
+            {
                 app.notify("Open folder is not part of this shell prototype");
             }
         }
@@ -605,33 +743,93 @@ fn actions_narrow(
                 ("Resume", 72.0)
             };
             let cancel = Rect::from_min_size(pos2(right - 72.0, y), vec2(72.0, h));
-            if paint::pill(ui, Id::unique(("act-danger", d.id)), cancel, "Cancel", PillKind::Danger, p, reduced).clicked() {
+            if paint::pill(
+                ui,
+                Id::unique(("act-danger", d.id)),
+                cancel,
+                "Cancel",
+                PillKind::Danger,
+                p,
+                reduced,
+            )
+            .clicked()
+            {
                 remove(app);
                 return;
             }
             let primary = Rect::from_min_size(pos2(right - 72.0 - gap - pw, y), vec2(pw, h));
-            if paint::pill(ui, Id::unique(("act-primary", d.id)), primary, primary_label, PillKind::Primary, p, reduced).clicked() {
+            if paint::pill(
+                ui,
+                Id::unique(("act-primary", d.id)),
+                primary,
+                primary_label,
+                PillKind::Primary,
+                p,
+                reduced,
+            )
+            .clicked()
+            {
                 app.model.toggle_pause(d.id);
             }
         }
         Status::Queued => {
             let rem = Rect::from_min_size(pos2(right - 72.0, y), vec2(72.0, h));
-            if paint::pill(ui, Id::unique(("act-danger", d.id)), rem, "Remove", PillKind::Danger, p, reduced).clicked() {
+            if paint::pill(
+                ui,
+                Id::unique(("act-danger", d.id)),
+                rem,
+                "Remove",
+                PillKind::Danger,
+                p,
+                reduced,
+            )
+            .clicked()
+            {
                 remove(app);
                 return;
             }
             let start = Rect::from_min_size(pos2(right - 72.0 - gap - 84.0, y), vec2(84.0, h));
-            if paint::pill(ui, Id::unique(("act-primary", d.id)), start, "Start now", PillKind::Primary, p, reduced).clicked() {
+            if paint::pill(
+                ui,
+                Id::unique(("act-primary", d.id)),
+                start,
+                "Start now",
+                PillKind::Primary,
+                p,
+                reduced,
+            )
+            .clicked()
+            {
                 app.model.start(d.id);
             }
         }
         Status::Done => {
             let folder = Rect::from_min_size(pos2(right - 96.0, y), vec2(96.0, h));
-            if paint::pill(ui, Id::unique(("act-open-folder", d.id)), folder, "Open folder", PillKind::Secondary, p, reduced).clicked() {
+            if paint::pill(
+                ui,
+                Id::unique(("act-open-folder", d.id)),
+                folder,
+                "Open folder",
+                PillKind::Secondary,
+                p,
+                reduced,
+            )
+            .clicked()
+            {
                 app.notify("Open folder is not part of this shell prototype");
             }
             let file = Rect::from_min_size(pos2(right - 96.0 - gap - 82.0, y), vec2(82.0, h));
-            if paint::pill(ui, Id::unique(("act-open-file", d.id)), file, "Open file", PillKind::Primary, p, reduced).clicked() {
+            if paint::pill(
+                ui,
+                Id::unique(("act-open-file", d.id)),
+                file,
+                "Open file",
+                PillKind::Primary,
+                p,
+                reduced,
+            )
+            .clicked()
+            {
                 app.notify("Open file is not part of this shell prototype");
             }
         }

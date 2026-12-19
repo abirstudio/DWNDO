@@ -100,7 +100,7 @@ pub fn apply_backdrop(hwnd: Option<isize>, dark: bool) -> bool {
         unsafe {
             DwmExtendFrameIntoClientArea(hwnd, &margins);
         }
-        return true;
+        true
     }
     #[cfg(not(windows))]
     {
@@ -121,9 +121,7 @@ pub fn set_round_region(
 ) {
     #[cfg(windows)]
     {
-        use windows_sys::Win32::Graphics::Gdi::{
-            CreateRoundRectRgn, DeleteObject, SetWindowRgn,
-        };
+        use windows_sys::Win32::Graphics::Gdi::{CreateRoundRectRgn, DeleteObject, SetWindowRgn};
         let Some(hwnd) = hwnd else { return };
         let hwnd = hwnd as windows_sys::Win32::Foundation::HWND;
         if maximized || width_px <= 0 || height_px <= 0 || windows_build() < 22000 {
@@ -133,7 +131,8 @@ pub fn set_round_region(
             return;
         }
         let diameter = (18.0 * scale).round().clamp(8.0, 64.0) as i32;
-        let region = unsafe { CreateRoundRectRgn(0, 0, width_px + 1, height_px + 1, diameter, diameter) };
+        let region =
+            unsafe { CreateRoundRectRgn(0, 0, width_px + 1, height_px + 1, diameter, diameter) };
         if region.is_null() {
             return;
         }
@@ -156,7 +155,9 @@ pub fn set_dark(hwnd: Option<isize>, dark: bool) {
     {
         use std::ffi::c_void;
         use std::mem::size_of;
-        use windows_sys::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
+        use windows_sys::Win32::Graphics::Dwm::{
+            DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute,
+        };
 
         let Some(hwnd) = hwnd else { return };
         let hwnd = hwnd as windows_sys::Win32::Foundation::HWND;
@@ -186,9 +187,10 @@ pub fn system_dark() -> bool {
             HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW,
         };
 
-        let subkey: Vec<u16> = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\0"
-            .encode_utf16()
-            .collect();
+        let subkey: Vec<u16> =
+            "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\0"
+                .encode_utf16()
+                .collect();
         let value: Vec<u16> = "AppsUseLightTheme\0".encode_utf16().collect();
         let mut light: u32 = 1;
         let mut size = size_of::<u32>() as u32;

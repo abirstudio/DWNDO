@@ -53,8 +53,7 @@ pub fn install(ctx: &egui::Context) {
         // The weight face first, then the default set so no glyph turns into tofu.
         let mut chain = vec![key.to_owned()];
         chain.extend(fallbacks.iter().cloned());
-        defs.families
-            .insert(FontFamily::Name(key.into()), chain);
+        defs.families.insert(FontFamily::Name(key.into()), chain);
     }
     for fam in [FontFamily::Proportional, FontFamily::Monospace] {
         if let Some(chain) = defs.families.get_mut(&fam) {
@@ -64,10 +63,20 @@ pub fn install(ctx: &egui::Context) {
     ctx.set_fonts(defs);
 
     ctx.all_styles_mut(|style| {
-        style.text_styles.insert(TextStyle::Body, font(12.0, Weight::Regular));
-        style.text_styles.insert(TextStyle::Button, font(12.0, Weight::SemiBold));
-        style.text_styles.insert(TextStyle::Small, font(10.5, Weight::Regular));
-        style.text_styles.insert(TextStyle::Heading, font(20.0, Weight::SemiBold));
-        style.text_styles.insert(TextStyle::Monospace, font(16.0, Weight::Regular));
+        style
+            .text_styles
+            .insert(TextStyle::Body, font(12.0, Weight::Regular));
+        style
+            .text_styles
+            .insert(TextStyle::Button, font(12.0, Weight::SemiBold));
+        style
+            .text_styles
+            .insert(TextStyle::Small, font(10.5, Weight::Regular));
+        style
+            .text_styles
+            .insert(TextStyle::Heading, font(20.0, Weight::SemiBold));
+        style
+            .text_styles
+            .insert(TextStyle::Monospace, font(16.0, Weight::Regular));
     });
 }

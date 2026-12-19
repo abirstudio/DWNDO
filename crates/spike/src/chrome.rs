@@ -21,9 +21,18 @@ pub fn title_bar(app: &App, ui: &mut Ui, rect: Rect) {
     let maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
 
     // Brand mark and wordmark.
-    let mark = Rect::from_min_size(pos2(rect.left() + 14.0, rect.top() + 7.0), Vec2::splat(18.0));
+    let mark = Rect::from_min_size(
+        pos2(rect.left() + 14.0, rect.top() + 7.0),
+        Vec2::splat(18.0),
+    );
     painter.rect_filled(mark, CornerRadius::same(5), p.accent);
-    paint::icon(&painter, Icon::Download, mark.shrink(3.0), p.accent_ink, 1.5);
+    paint::icon(
+        &painter,
+        Icon::Download,
+        mark.shrink(3.0),
+        p.accent_ink,
+        1.5,
+    );
     paint::text(
         &painter,
         pos2(mark.right() + 8.0, rect.center().y - 1.0),
@@ -42,7 +51,10 @@ pub fn title_bar(app: &App, ui: &mut Ui, rect: Rect) {
     );
 
     // Caption buttons, 44x32 each.
-    let close = Rect::from_min_size(pos2(rect.right() - 44.0, rect.top()), vec2(44.0, rect.height()));
+    let close = Rect::from_min_size(
+        pos2(rect.right() - 44.0, rect.top()),
+        vec2(44.0, rect.height()),
+    );
     let max = close.translate(vec2(-44.0, 0.0));
     let min = max.translate(vec2(-44.0, 0.0));
 
@@ -59,22 +71,44 @@ pub fn title_bar(app: &App, ui: &mut Ui, rect: Rect) {
         ctx.send_viewport_cmd(ViewportCommand::Maximized(!maximized));
     }
 
-    caption_button(ui, Id::unique("cap-min"), min, Icon::Minimize, false, &p, reduced, |ctx| {
-        ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
-    });
+    caption_button(
+        ui,
+        Id::unique("cap-min"),
+        min,
+        Icon::Minimize,
+        false,
+        &p,
+        reduced,
+        |ctx| {
+            ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
+        },
+    );
     caption_button(
         ui,
         Id::unique("cap-max"),
         max,
-        if maximized { Icon::Restore } else { Icon::Maximize },
+        if maximized {
+            Icon::Restore
+        } else {
+            Icon::Maximize
+        },
         false,
         &p,
         reduced,
         |ctx| ctx.send_viewport_cmd(ViewportCommand::Maximized(!maximized)),
     );
-    caption_button(ui, Id::unique("cap-close"), close, Icon::Close, true, &p, reduced, |ctx| {
-        ctx.send_viewport_cmd(ViewportCommand::Close);
-    });
+    caption_button(
+        ui,
+        Id::unique("cap-close"),
+        close,
+        Icon::Close,
+        true,
+        &p,
+        reduced,
+        |ctx| {
+            ctx.send_viewport_cmd(ViewportCommand::Close);
+        },
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -103,7 +137,11 @@ fn caption_button(
             painter.rect_filled(rect, 0.0, with_alpha(CLOSE_HOVER, hov));
         }
         if press > 0.001 {
-            painter.rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(0, 0, 0, (46.0 * press) as u8));
+            painter.rect_filled(
+                rect,
+                0.0,
+                Color32::from_rgba_unmultiplied(0, 0, 0, (46.0 * press) as u8),
+            );
         }
     } else if hov > 0.001 {
         painter.rect_filled(rect, 0.0, with_alpha(p.text, 0.09 * hov));
@@ -141,8 +179,19 @@ pub fn sidebar(app: &mut App, ui: &mut Ui, rect: Rect) {
         nav_item(app, ui, r, nav, label, icon_, badge);
         y += 34.0;
     }
-    let settings = Rect::from_min_size(pos2(rect.left() + 8.0, rect.bottom() - 8.0 - 32.0), vec2(item_w, 32.0));
-    nav_item(app, ui, settings, Nav::Settings, "Settings", Icon::Settings, None);
+    let settings = Rect::from_min_size(
+        pos2(rect.left() + 8.0, rect.bottom() - 8.0 - 32.0),
+        vec2(item_w, 32.0),
+    );
+    nav_item(
+        app,
+        ui,
+        settings,
+        Nav::Settings,
+        "Settings",
+        Icon::Settings,
+        None,
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -184,8 +233,16 @@ fn nav_item(
     let icon_rect = Rect::from_center_size(pos2(r.left() + 26.0, r.center().y), Vec2::splat(16.0));
     paint::icon(painter, icon_, icon_rect, icon_color, 1.4);
 
-    let label_color = if active { p.text } else { with_alpha(p.text, 0.86) };
-    let label_weight = if active { Weight::SemiBold } else { Weight::Medium };
+    let label_color = if active {
+        p.text
+    } else {
+        with_alpha(p.text, 0.86)
+    };
+    let label_weight = if active {
+        Weight::SemiBold
+    } else {
+        Weight::Medium
+    };
     paint::text(
         painter,
         pos2(r.left() + 44.0, r.center().y),
@@ -252,7 +309,15 @@ pub fn status_bar(app: &mut App, ui: &mut Ui, rect: Rect) {
     let theme_rect = Rect::from_min_size(pos2(x - 24.0, rect.top() + 1.0), vec2(24.0, 20.0));
     x -= 26.0;
     let theme_icon = if p.is_dark() { Icon::Moon } else { Icon::Sun };
-    let theme = paint::icon_button(ui, Id::unique("status-theme"), theme_rect, theme_icon, &p, reduced, p.text_muted);
+    let theme = paint::icon_button(
+        ui,
+        Id::unique("status-theme"),
+        theme_rect,
+        theme_icon,
+        &p,
+        reduced,
+        p.text_muted,
+    );
     let theme = theme.on_hover_text("Toggle theme (Ctrl+T)");
     if theme.clicked() {
         app.toggle_mode(&ctx);
@@ -260,7 +325,15 @@ pub fn status_bar(app: &mut App, ui: &mut Ui, rect: Rect) {
 
     let limiter_rect = Rect::from_min_size(pos2(x - 24.0, rect.top() + 1.0), vec2(24.0, 20.0));
     x -= 30.0;
-    let limiter = paint::icon_button(ui, Id::unique("status-limiter"), limiter_rect, Icon::Gauge, &p, reduced, p.text_muted);
+    let limiter = paint::icon_button(
+        ui,
+        Id::unique("status-limiter"),
+        limiter_rect,
+        Icon::Gauge,
+        &p,
+        reduced,
+        p.text_muted,
+    );
     let limiter = limiter.on_hover_text("Speed limiter");
     if limiter.clicked() {
         app.notify("Speed limiter: unlimited (the popover is not part of this prototype)");
@@ -279,7 +352,11 @@ pub fn status_bar(app: &mut App, ui: &mut Ui, rect: Rect) {
         Align2::RIGHT_CENTER,
         &total_text,
         total_font,
-        if app.model.any_active() { p.text } else { p.text_muted },
+        if app.model.any_active() {
+            p.text
+        } else {
+            p.text_muted
+        },
     );
     let _ = total_rect;
     x -= total_w + 10.0;

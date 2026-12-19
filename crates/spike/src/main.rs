@@ -3,8 +3,8 @@
 
 mod app;
 mod chrome;
-mod drawer;
 mod downloads;
+mod drawer;
 mod fonts;
 mod layout;
 mod model;
@@ -26,7 +26,12 @@ impl log::Log for StderrLogger {
 
     fn log(&self, record: &log::Record) {
         if self.enabled(record.metadata()) {
-            eprintln!("[{}] {}: {}", record.level(), record.target(), record.args());
+            eprintln!(
+                "[{}] {}: {}",
+                record.level(),
+                record.target(),
+                record.args()
+            );
         }
     }
 
@@ -83,7 +88,8 @@ fn main() -> eframe::Result {
                 "dwndo-spike: backdrop_attribute={attributed} glass={glass} solid={}",
                 win::solid_requested()
             );
-            let reduced_motion = !win::animations_enabled() || env_flag("DWNDO_SPIKE_REDUCED_MOTION");
+            let reduced_motion =
+                !win::animations_enabled() || env_flag("DWNDO_SPIKE_REDUCED_MOTION");
             Ok(Box::new(App::new(
                 &cc.egui_ctx,
                 started,
