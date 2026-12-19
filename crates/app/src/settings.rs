@@ -172,7 +172,7 @@ pub struct Settings {
     pub update_check: bool,
     /// When the weekly check last ran (Unix seconds; 0: never).
     pub update_checked: i64,
-    /// The user's categories (D-021), after IDM's and Torrents.
+    /// The user's categories (D-021), after IDM's.
     pub custom_categories: Vec<crate::model::CustomCategory>,
     /// The built-in categories the user renamed, gave other file types or deleted (#93); the
     /// others are as shipped. Their folders stay in `category_dirs`.

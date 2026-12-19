@@ -680,7 +680,7 @@ impl OptionsDialog {
             crate::i18n::t("Category"),
             LIGHT_TEXT(),
         );
-        // IDM's, Torrents and the user's (the registry follows this dialog's edits).
+        // IDM's and the user's (the registry follows this dialog's edits).
         let cats = Category::all();
         self.category = self.category.min(cats.len() - 1);
         let names: Vec<String> = cats.iter().map(|c| c.label().into_owned()).collect();
@@ -838,7 +838,7 @@ impl OptionsDialog {
             self.commit_cat_dir(downloads);
             let text = crate::i18n::fmt(
                 crate::i18n::t(
-                    "Bring back {names} as they were shipped: their names, file types and folders? Your own categories, General and Torrents stay as they are. Downloads already moved to General stay there.",
+                    "Bring back {names} as they were shipped: their names, file types and folders? Your own categories and General stay as they are. Downloads already moved to General stay there.",
                 ),
                 &[("names", &crate::categories::restored_names())],
             );

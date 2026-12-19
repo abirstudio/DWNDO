@@ -44,10 +44,9 @@ themed! {
 }
 
 /// Columns, by their fixed data slot in [`Row::cells`]: IDM's eight, then the user's additions:
-/// "Added" (2026-10-30: when the download was added; sorts in order of addition), "Source"
-/// (D-014: a Web or Torrent chip, first by default), and a torrent's "Peers" and "Share ratio"
-/// (#357: how many peers it has connected and what it has given back).
-pub const COLS: usize = 12;
+/// "Added" (2026-10-30: when the download was added; sorts in order of addition) and "Source"
+/// (D-014: a Web chip, first by default).
+pub const COLS: usize = 10;
 pub const TITLES: [&str; COLS] = [
     "File Name",
     // i18n: column title: one letter for Queue (the column is narrow)
@@ -63,30 +62,21 @@ pub const TITLES: [&str; COLS] = [
     "Description",
     // i18n: past participle: when the download was added
     "Added",
-    // i18n: noun: where the download comes from (Web or Torrent)
+    // i18n: noun: where the download comes from (Web)
     "Source",
-    // i18n: column title: how many peers a torrent is connected to now (seeders and leechers)
-    "Peers",
-    // i18n: column title: what a torrent has sent to peers against what it took
-    "Share ratio",
 ];
 /// The "Added" column's data slot.
 pub const ADDED: usize = 8;
-/// The "Source" column's data slot: its cell is "Web" or "Torrent", painted as a chip.
+/// The "Source" column's data slot: its cell is "Web", painted as a chip.
 pub const SOURCE: usize = 9;
-/// The "Peers" column's data slot (a torrent's connected peers; blank for anything else).
-pub const PEERS: usize = 10;
-/// The "Share ratio" column's data slot (a torrent's sent over taken; blank otherwise).
-pub const RATIO: usize = 11;
 
 /// IDM's default column widths (and ours for Added, room for a 12-hour clock's
-/// `Oct 28 9:05:01 AM 2026`, Source, Peers and Share ratio).
+/// `Oct 28 9:05:01 AM 2026`, and Source).
 pub const DEFAULT_WIDTHS: [f32; COLS] = [
-    150.0, 20.0, 75.0, 65.0, 75.0, 95.0, 65.0, 200.0, 145.0, 62.0, 64.0, 92.0,
+    150.0, 20.0, 75.0, 65.0, 75.0, 95.0, 65.0, 200.0, 145.0, 62.0,
 ];
-/// Default display order: Source first, then IDM's, a torrent's two columns after its rate, and
-/// Added after Last Try Date.
-const DEFAULT_ORDER: [usize; COLS] = [SOURCE, 0, 1, 2, 3, 4, 5, PEERS, RATIO, 6, ADDED, 7];
+/// Default display order: Source first, then IDM's, and Added after Last Try Date.
+const DEFAULT_ORDER: [usize; COLS] = [SOURCE, 0, 1, 2, 3, 4, 5, 6, ADDED, 7];
 
 const MIN_WIDTH: f32 = 16.0;
 /// How far from a separator a press grabs it for resizing.
@@ -105,8 +95,8 @@ pub enum Filter {
 /// The values a column filters by, for columns that have a few (None: a text search).
 pub fn filter_values(col: usize) -> Option<&'static [&'static str]> {
     match col {
-        // i18n: where a download comes from: Web (web or FTP server) or Torrent (BitTorrent)
-        SOURCE => Some(&["Web", "Torrent"]),
+        // i18n: where a download comes from: Web (web or FTP server)
+        SOURCE => Some(&["Web"]),
         1 => Some(&["In a queue", "Not in a queue"]),
         // i18n: a download's status (state it is in, not a command)
         3 => Some(&["Downloading", "Stopped", "Waiting", "Complete", "Error"]),
@@ -265,22 +255,6 @@ impl ListState {
                 .position(|c| *c == 6)
                 .map_or(l.order.len(), |p| p + 1);
             l.order.insert(at, ADDED);
-        }
-        if !l.order.contains(&PEERS) {
-            let at = l
-                .order
-                .iter()
-                .position(|c| *c == 5)
-                .map_or(l.order.len(), |p| p + 1);
-            l.order.insert(at, PEERS);
-        }
-        if !l.order.contains(&RATIO) {
-            let at = l
-                .order
-                .iter()
-                .position(|c| *c == PEERS)
-                .map_or(l.order.len(), |p| p + 1);
-            l.order.insert(at, RATIO);
         }
         let mut seen = l.order.clone();
         seen.sort_unstable();
@@ -1196,7 +1170,7 @@ fn cell_text(col: usize, s: &str) -> String {
     match col {
         0 | 7 => crate::i18n::isolate(s),
         // Dates, a peer count and a ratio read left to right.
-        6 | ADDED | PEERS | RATIO => crate::i18n::ltr(s),
+        6 | ADDED => crate::i18n::ltr(s),
         _ => s.to_owned(),
     }
 }
@@ -1217,9 +1191,9 @@ fn dotted(p: &egui::Painter, l: f32, t: f32, r: f32, b: f32, color: Color32) {
     }
 }
 
-/// A Source chip: a rounded pill, green "Web" or purple "Torrent", white text, at the cell's
-/// left of the cell `x0..x1`. A label too long for the cell (a translation in a narrow column)
-/// is cut with "..."; returns whether it was.
+/// A Source chip: a rounded pill, green "Web", white text, at the cell's left of the cell
+/// `x0..x1`. A label too long for the cell (a translation in a narrow column) is cut with
+/// "..."; returns whether it was.
 fn chip(
     p: &egui::Painter,
     font: &egui::FontId,
@@ -1230,11 +1204,7 @@ fn chip(
     if label.is_empty() {
         return false;
     }
-    let fill = if label == "Torrent" {
-        crate::theme::colors().chip_torrent
-    } else {
-        crate::theme::colors().chip_web
-    };
+    let fill = crate::theme::colors().chip_web;
     // The cell holds the English key (filters match on it); the chip shows it translated.
     let full = crate::i18n::t(label);
     // Room: the pill starts 5 px in, pads its text 6 px each side, and ends 3 px before the cell.
@@ -1585,46 +1555,22 @@ mod tests {
         };
         let mut st = ListState::default();
         st.apply(old);
-        // Source first, the two torrent columns after Transfer rate, Added after Last Try Date.
-        assert_eq!(
-            st.order,
-            [SOURCE, 0, 2, 1, 3, 4, 5, PEERS, RATIO, 6, ADDED, 7]
-        );
+        // Source first, Added after Last Try Date.
+        assert_eq!(st.order, [SOURCE, 0, 2, 1, 3, 4, 5, 6, ADDED, 7]);
         assert_eq!(st.widths[0], 200.0, "the saved widths stay");
         assert_eq!(st.widths[ADDED], DEFAULT_WIDTHS[ADDED]);
         assert!(st.visible[ADDED]);
         assert!(st.visible[SOURCE]);
-        // A layout saved before they existed gets their defaults, shown.
-        assert_eq!(st.widths[PEERS], DEFAULT_WIDTHS[PEERS]);
-        assert_eq!(st.widths[RATIO], DEFAULT_WIDTHS[RATIO]);
-        assert!(st.visible[PEERS] && st.visible[RATIO]);
         assert_eq!(st.sort, Some((2, false)));
     }
 
-    /// #357: a layout saved between "Source" and the two torrent columns gets them in the same
-    /// place, and a layout that names a column twice is still ignored.
+    /// A layout that names a column twice (and so misses another) is ignored whole.
     #[test]
-    fn a_layout_saved_before_the_torrent_columns_gets_them() {
-        let old = Layout {
-            order: vec![SOURCE, 0, 1, 2, 3, 4, 5, 6, ADDED, 7],
-            widths: vec![
-                62.0, 150.0, 20.0, 75.0, 65.0, 75.0, 95.0, 65.0, 125.0, 300.0,
-            ],
-            visible: vec![true; 10],
-            sort: None,
-        };
-        let mut st = ListState::default();
-        st.apply(old);
-        assert_eq!(
-            st.order,
-            [SOURCE, 0, 1, 2, 3, 4, 5, PEERS, RATIO, 6, ADDED, 7]
-        );
-        assert!(st.widths[PEERS] > 0.0 && st.widths[RATIO] > 0.0);
-        // A layout that names one column twice (and so misses another) is ignored whole.
+    fn a_layout_naming_a_column_twice_is_ignored() {
         let bad = Layout {
-            order: vec![SOURCE, 0, 1, 2, 3, 4, 5, 6, ADDED, 7, PEERS, PEERS],
-            widths: vec![62.0; 12],
-            visible: vec![true; 12],
+            order: vec![SOURCE, 0, 1, 2, 3, 4, 5, 6, ADDED, SOURCE],
+            widths: vec![62.0; COLS],
+            visible: vec![true; COLS],
             sort: None,
         };
         let mut st = ListState::default();

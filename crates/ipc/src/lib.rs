@@ -606,14 +606,6 @@ pub fn parse_args(args: &[String]) -> Option<Command> {
             "exit" => cmd.exit = true,
             "startup" => cmd.startup = true,
             "show" => cmd.show = it.next().map(|w| w.to_ascii_lowercase()),
-            // A bare magnet link or .torrent file (what Windows passes for an association).
-            _ if a
-                .get(..7)
-                .is_some_and(|s| s.eq_ignore_ascii_case("magnet:"))
-                || a.to_ascii_lowercase().ends_with(".torrent") =>
-            {
-                cmd.url = Some(a.clone());
-            }
             _ => continue,
         }
         any = true;
@@ -626,11 +618,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bare_magnets_and_torrent_files() {
-        let c = parse_args(&["magnet:?xt=urn:btih:abc".into()]).unwrap();
-        assert_eq!(c.url.as_deref(), Some("magnet:?xt=urn:btih:abc"));
-        let c = parse_args(&[r"C:\dl\x.TORRENT".into()]).unwrap();
-        assert_eq!(c.url.as_deref(), Some(r"C:\dl\x.TORRENT"));
+    fn bare_magnets_and_torrent_files_are_not_addresses() {
+        assert!(parse_args(&["magnet:?xt=urn:btih:abc".into()]).is_none());
+        assert!(parse_args(&[r"C:\dl\x.TORRENT".into()]).is_none());
         assert!(parse_args(&["stray".into()]).is_none());
         let c = parse_args(&["/show".into(), "Options:Connection".into()]).unwrap();
         assert_eq!(c.show.as_deref(), Some("options:connection"));

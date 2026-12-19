@@ -8,9 +8,9 @@ use mdm_engine::download::State;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-/// IDM's default file categories (notes/research/idm-ui-and-integration.md, notes/UI.md), our
-/// Torrents (D-021) and the user's own (D-021: Options → Save to → New, the Categories
-/// right-click menu). Built-in ones are saved by name, so lists from before load unchanged.
+/// IDM's default file categories (notes/research/idm-ui-and-integration.md, notes/UI.md) and
+/// the user's own (D-021: Options → Save to → New, the Categories right-click menu). Built-in
+/// ones are saved by name, so lists from before load unchanged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Category {
     General,
@@ -19,8 +19,6 @@ pub enum Category {
     Music,
     Programs,
     Video,
-    /// Every torrent download (not by file type): its own folder, `Downloads\Torrents`.
-    Torrents,
     /// The user's category with this id (`Settings::custom_categories`).
     Custom(u32),
 }
@@ -101,14 +99,13 @@ fn type_matches(pattern: &str, ext: &str) -> bool {
 }
 
 impl Category {
-    /// IDM's named categories, then Torrents.
-    pub const BUILT_IN: [Category; 6] = [
+    /// IDM's named categories.
+    pub const BUILT_IN: [Category; 5] = [
         Category::Compressed,
         Category::Documents,
         Category::Music,
         Category::Programs,
         Category::Video,
-        Category::Torrents,
     ];
 
     /// The named categories: the built-in ones not deleted, then the user's (as in the
@@ -128,10 +125,9 @@ impl Category {
     }
 
     /// Can its name and file types be changed, and can it be deleted? The user's categories and
-    /// the built-in ones by file type; not General (where everything else goes) nor Torrents
-    /// (by source, not by file type).
+    /// the built-in ones by file type; not General (where everything else goes).
     pub fn editable(self) -> bool {
-        !matches!(self, Category::General | Category::Torrents)
+        !matches!(self, Category::General)
     }
 
     /// The name settings and folders know it by, whatever the user renamed it to: a built-in
@@ -158,8 +154,6 @@ impl Category {
             Category::Programs => crate::i18n::mark("Programs"),
             // i18n: category name: video files
             Category::Video => crate::i18n::mark("Video"),
-            // i18n: category name: torrent downloads (BitTorrent)
-            Category::Torrents => crate::i18n::mark("Torrents"),
             Category::Custom(_) => "",
         }
     }
@@ -215,7 +209,7 @@ impl Category {
     /// A built-in category's file types as shipped (the user's: theirs).
     fn shipped_extensions(self) -> Vec<String> {
         let fixed: &[&str] = match self {
-            Category::General | Category::Torrents => &[],
+            Category::General => &[],
             Category::Compressed => &[
                 "zip", "rar", "r0*", "r1*", "arj", "gz", "sit", "sitx", "sea", "ace", "bz2", "7z",
             ],
@@ -248,15 +242,12 @@ impl Category {
             Category::General => {
                 crate::i18n::t("The file types that are not listed in any other category").into()
             }
-            Category::Torrents => {
-                crate::i18n::t("Torrent downloads (magnet links and .torrent files)").into()
-            }
             c => upper_list(&c.extensions()),
         }
     }
 
     /// The category a file name falls into: the user's categories first (that is why they made
-    /// one), then IDM's; Torrents only by source, never by name.
+    /// one), then IDM's.
     pub fn of(file_name: &str) -> Category {
         let Some((_, ext)) = file_name.rsplit_once('.') else {
             return Category::General;

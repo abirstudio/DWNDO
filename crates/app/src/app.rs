@@ -682,7 +682,6 @@ fn sort_key(it: &Item, col: usize, queued: bool) -> (f64, String) {
         // Added: the order of addition itself (ids only grow), exact even without a time.
         list::ADDED => (it.id as f64, String::new()),
         list::SOURCE => (0.0, String::new()),
-        list::PEERS | list::RATIO => (0.0, String::new()),
         _ => (0.0, it.description.to_lowercase()),
     }
 }
@@ -696,7 +695,6 @@ fn category_icon(c: Category) -> IconKey {
         Category::Programs => "application_xp",
         Category::Video => "film",
         Category::General => "page_white",
-        Category::Torrents => "folder_link",
         Category::Custom(_) => "folder",
     };
     IconKey::Silk(silk)
@@ -1135,8 +1133,6 @@ impl App {
                 it.added.as_deref().map_or(String::new(), model::date_text),
                 // i18n: where a download comes from: a web or FTP server (shown on a small colored label)
                 "Web".into(),
-                String::new(),
-                String::new(),
             ],
         }
     }
@@ -3213,8 +3209,7 @@ impl App {
                 let folder = self.settings.category_dir(c, &self.downloads);
                 self.category_dlg = Some(crate::categories::CategoryDialog::edit(c, &folder));
             }
-            // The user's categories and the built-in ones by file type (#93); not General nor
-            // Torrents.
+            // The user's categories and the built-in ones by file type (#93); not General.
             Cmd::DeleteCategory(c) if c.editable() => {
                 self.confirm_category_delete = Some(dialogs::DeleteCategory::new(c));
             }
